@@ -134,12 +134,14 @@ legend{font-weight:600;padding:0 6px;color:var(--main2)}
   </div>
 </header>
 <div id="banner" role="alert"></div>
+<div id="coda" style="display:none;max-width:900px;margin:12px auto 0;padding:10px 16px;border-radius:12px;background:light-dark(#fff4d6,#3a2f10);color:light-dark(#6b4e00,#ffd98a)"></div>
 
 <main class="wrap">
   <div id="list"><p class="empty">Caricamento del catalogo…</p></div>
   <div class="tools">
     <button class="ghost" id="selOn" type="button">Seleziona più libri</button>
     <button class="ghost" id="csv" type="button">Scarica CSV</button>
+    <button class="ghost" id="binBtn" type="button">Cestino</button>
     <button class="ghost" id="cfgBtn" type="button">Collegamento</button>
   </div>
 </main>
@@ -152,6 +154,7 @@ legend{font-weight:600;padding:0 6px;color:var(--main2)}
   <span id="selN">0 selezionati</span>
   <button class="ghost" id="selAll" type="button">Tutti i visibili</button>
   <button class="ghost" id="selDewey" type="button">Assegna Dewey</button>
+  <button class="ghost" id="selMove" type="button">Sposta</button>
   <button class="pri" id="selPrint" type="button">Etichette</button>
   <button class="ghost" id="selOff" type="button">Fine</button>
 </div></div>
@@ -165,6 +168,8 @@ legend{font-weight:600;padding:0 6px;color:var(--main2)}
     <label class="btn" for="scanFile">Da foto</label>
     <input class="vh" id="scanFile" type="file" accept="image/*" capture="environment">
     <button type="button" id="scanManual">Scrivi ISBN</button>
+    <label class="btn" for="scanFront">Senza ISBN</label>
+    <input class="vh" id="scanFront" type="file" accept="image/*" capture="environment">
     <button type="button" id="scanClose">Chiudi</button>
   </div>
 </div>
@@ -175,6 +180,7 @@ legend{font-weight:600;padding:0 6px;color:var(--main2)}
   <form class="sheet" id="form" novalidate>
     <div class="top"><h2 id="fTitle">Nuovo libro</h2><button type="button" class="x" id="close">Chiudi</button></div>
     <p id="status" aria-live="polite"></p>
+    <p class="small" id="chi" style="margin:-6px 0 10px"></p>
     <fieldset>
       <legend>Dati bibliografici</legend>
       <div class="g">
@@ -182,8 +188,15 @@ legend{font-weight:600;padding:0 6px;color:var(--main2)}
         <div class="f" style="align-self:end"><button type="button" class="ghost" id="lookup">Cerca dati</button></div>
         <label class="f w">Titolo<input id="titolo"></label>
         <label class="f w">Autori<input id="autori" placeholder="Nome Cognome; Nome Cognome"></label>
+        <label class="f w">Curatori, traduttori<input id="curatori" placeholder="es. a cura di …; traduzione di …"></label>
         <label class="f">Editore<input id="editore"></label>
         <label class="f">Anno<input id="anno" inputmode="numeric"></label>
+        <label class="f">Collana<input id="collana"></label>
+        <label class="f">Pagine<input id="pagine" inputmode="numeric"></label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="btn ghost" for="frontIn">Libro senza ISBN: leggi il frontespizio</label>
+        <input class="vh" id="frontIn" type="file" accept="image/*" capture="environment">
       </div>
     </fieldset>
     <fieldset>
@@ -262,9 +275,40 @@ legend{font-weight:600;padding:0 6px;color:var(--main2)}
   <div class="g" style="grid-template-columns:minmax(0,1fr)">
     <label class="f">Indirizzo App web (termina con /exec)<input id="cfgUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
     <label class="f">Chiave della biblioteca<input id="cfgKey" autocomplete="off"></label>
+    <label class="f">Il tuo nome (registrato sui libri che catalogo)<input id="cfgNome" autocomplete="given-name"></label>
   </div>
   <p class="small" id="cfgMsg"></p>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ghost" id="cfgClose" type="button">Annulla</button><button class="pri" id="cfgSave" type="button">Collega</button></div>
+</div></div>
+
+<!-- nome di chi cataloga -->
+<div class="ov2" id="nomeDlg" role="dialog" aria-modal="true" aria-labelledby="nomeT"><div class="box">
+  <h2 id="nomeT">Chi sta catalogando?</h2>
+  <p>Il nome viene registrato su ogni libro che salvi o modifichi da questo telefono. Si scrive una volta sola.</p>
+  <label class="f">Il tuo nome<input id="nomeIn" autocomplete="given-name"></label>
+  <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="pri" id="nomeOk" type="button">Conferma</button></div>
+</div></div>
+
+<!-- spostamento in blocco -->
+<div class="ov2" id="moveDlg" role="dialog" aria-modal="true" aria-labelledby="moveT"><div class="box">
+  <h2 id="moveT">Sposta i libri selezionati</h2>
+  <p class="small" style="margin:0 0 10px">Compila solo i campi da cambiare: quelli vuoti restano come sono.</p>
+  <div class="g">
+    <label class="f">Piano<input id="mvPiano" list="dlPiano" autocomplete="off"></label>
+    <label class="f">Stanza<input id="mvStanza" list="dlStanza" autocomplete="off"></label>
+    <label class="f">Scaffale<input id="mvScaffale" list="dlScaffale" autocomplete="off"></label>
+    <label class="f">Posizione<input id="mvPosizione" autocomplete="off"></label>
+    <label class="f w">Appartiene a<input id="mvProprietario" list="dlOwner" autocomplete="off"></label>
+  </div>
+  <p class="small" id="mvInfo"></p>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ghost" id="mvNo" type="button">Annulla</button><button class="pri" id="mvGo" type="button">Sposta</button></div>
+</div></div>
+
+<!-- cestino -->
+<div class="ov" id="binDlg" role="dialog" aria-modal="true" aria-labelledby="binT"><div class="sheet">
+  <div class="top"><h2 id="binT">Cestino</h2><button type="button" class="x" id="binClose">Chiudi</button></div>
+  <p class="small">I libri eliminati restano qui 30 giorni, poi vengono cancellati del tutto.</p>
+  <div id="binList" style="display:grid;gap:10px;margin-top:12px"></div>
 </div></div>
 
 <div class="ov2" id="conf"><div class="box"><p id="confMsg"></p><div class="row" style="justify-content:flex-end"><button class="ghost" id="confNo" type="button">Annulla</button><button class="pri" id="confYes" type="button">Conferma</button></div></div></div>
@@ -276,7 +320,7 @@ legend{font-weight:600;padding:0 6px;color:var(--main2)}
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const FIELDS = ['isbn','titolo','autori','editore','anno','dewey','deweyDesc','piano','stanza','scaffale','posizione','proprietario','note'];
+const FIELDS = ['isbn','titolo','autori','curatori','editore','anno','collana','pagine','dewey','deweyDesc','piano','stanza','scaffale','posizione','proprietario','note'];
 const CLASSI = ['Informatica e opere generali','Filosofia e psicologia','Religione','Scienze sociali','Linguaggio','Scienze naturali e matematica','Tecnologia','Arti e tempo libero','Letteratura','Storia e geografia'];
 const FORMATI = [
   { n:'70 × 37 mm · 24 per foglio (3×8)', c:3, r:8, w:70, h:37, l:0, t:0.5, px:70, py:37 },
@@ -291,6 +335,7 @@ function toast(t, ms){ const el=$('#toast'); el.textContent=t; el.style.display=
 function status(t, err){ const s=$('#status'); s.textContent=t||''; s.className=err?'err':''; }
 function banner(t){ const b=$('#banner'); b.textContent=t||''; b.style.display=t?'block':'none'; }
 function ask(msg, yes, no){ $('#confMsg').textContent=msg; $('#conf').classList.add('on'); $('#confYes').onclick=()=>{ $('#conf').classList.remove('on'); yes(); }; $('#confNo').onclick=()=>{ $('#conf').classList.remove('on'); if (no) no(); }; }
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 function lsGet(k){ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch{ return null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} }
@@ -329,14 +374,17 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 /* ---------- archivio (Apps Script) ---------- */
 async function api(op, data){
   if (!cfg) throw new Error('Biblioteca non collegata');
-  const r = await fetch(cfg.u, { method:'POST', body: JSON.stringify(Object.assign({ key: cfg.k, op }, data || {})) });
+  let r;
+  try { r = await fetch(cfg.u, { method:'POST', body: JSON.stringify(Object.assign({ key: cfg.k, op }, data || {})) }); }
+  catch (e) { const x = new Error('Connessione assente'); x.rete = true; throw x; }
+  if (!r.ok) { const x = new Error('Servizio non raggiungibile (' + r.status + ')'); x.rete = r.status >= 500; throw x; }
   const j = await r.json();
   if (!j.ok) throw new Error(j.error || 'Errore del servizio');
   return j;
 }
 async function refresh(quiet){
   if (!cfg) return;
-  try { const j = await api('list'); books = j.books; banner(''); render(); }
+  try { const j = await api('list'); books = j.books; mergeCoda(); banner(''); render(); }
   catch (e) { if (!quiet) banner('Archivio non raggiungibile: ' + e.message + '. Controlla connessione e collegamento.'); }
 }
 setInterval(() => { if (document.visibilityState === 'visible' && !$('#ov').classList.contains('on')) refresh(true); }, 30000);
@@ -472,13 +520,11 @@ async function lookup(isbn){
   status('Cerco i dati del libro…'); $('#lookup').disabled = true;
   try {
     const m = await fetchMeta(isbn);
-    if (!m.titolo || !m.dewey) {
-      status('Cerco nel catalogo SBN e sul web…');
-      try { const s = await api('meta', { isbn }); ['titolo','autori','editore','anno'].forEach(k => { if (!m[k] && s[k]) m[k] = s[k]; }); if (!m.dewey && s.dewey) { m.dewey = s.dewey; m.deweyDesc = s.deweyDesc; m.deweyFonte = s.deweyFonte; } } catch {}
-    }
+    status('Cerco nel catalogo nazionale…');
+    try { const s = await api('meta', { isbn }); ['titolo','autori','curatori','editore','anno','collana','pagine'].forEach(k => { if (!m[k] && s[k]) m[k] = s[k]; }); if (!m.dewey && s.dewey) { m.dewey = s.dewey; m.deweyDesc = s.deweyDesc; m.deweyFonte = s.deweyFonte; } } catch {}
     if (cleanIsbn($('#isbn').value) !== isbn) return;
     let n = 0;
-    for (const k of ['titolo','autori','editore','anno']) if (m[k] && !$('#'+k).value.trim()) { $('#'+k).value = m[k]; n++; }
+    for (const k of ['titolo','autori','curatori','editore','anno','collana','pagine']) if (m[k] && !$('#'+k).value.trim()) { $('#'+k).value = m[k]; n++; }
     if (m.dewey && !$('#dewey').value.trim()) { $('#dewey').value = m.dewey; if (m.deweyDesc) $('#deweyDesc').value = m.deweyDesc; setFonte(m.deweyFonte || 'catalogo'); }
     if (!n) { status('Nessun dato trovato per questo ISBN: compila a mano, poi «Proponi Dewey».'); return; }
     if (!$('#dewey').value.trim()) {
@@ -538,9 +584,9 @@ function render(){
   if (!list.length) { $('#list').innerHTML = `<p class="empty">Nessun libro corrisponde alla ricerca.</p>`; return; }
   $('#list').innerHTML = list.map(b => `<button class="book${selMode && sel.has(b.id) ? ' on' : ''}" type="button" data-id="${esc(b.id)}">
     ${selMode ? `<span class="chk" aria-hidden="true">${sel.has(b.id) ? '✓' : ''}</span>` : ''}
-    ${b.photoId ? `<img src="${b.photoId && fotoMem[b.photoId] ? fotoMem[b.photoId] : BLANK}" data-ph="${esc(b.photoId)}" alt="">` : `<span class="ph">senza foto</span>`}
+    ${b._coda && fotoMem['coda:' + b.id] ? `<img src="${fotoMem['coda:' + b.id]}" alt="">` : b.photoId ? `<img src="${b.photoId && fotoMem[b.photoId] ? fotoMem[b.photoId] : BLANK}" data-ph="${esc(b.photoId)}" alt="">` : `<span class="ph">senza foto</span>`}
     <span><h2>${esc(b.titolo || 'Senza titolo')}</h2><span class="au">${esc(b.autori || '')}${b.anno ? ' · ' + esc(b.anno) : ''}</span>
-    <span class="tags">${b.dewey ? `<span class="tag dw${b.deweyFonte==='proposta' ? ' prop' : ''}">${esc(b.dewey)}${b.deweyFonte==='proposta' ? ' ?' : ''}</span>` : ''}${where(b) ? `<span class="tag">${esc(where(b))}</span>` : ''}${b.proprietario ? `<span class="tag own">${esc(b.proprietario)}</span>` : ''}</span></span>
+    <span class="tags">${b.dewey ? `<span class="tag dw${b.deweyFonte==='proposta' ? ' prop' : ''}">${esc(b.dewey)}${b.deweyFonte==='proposta' ? ' ?' : ''}</span>` : ''}${where(b) ? `<span class="tag">${esc(where(b))}</span>` : ''}${b.proprietario ? `<span class="tag own">${esc(b.proprietario)}</span>` : ''}${b._coda ? `<span class="tag">in attesa di invio</span>` : ''}</span></span>
   </button>`).join('');
   document.querySelectorAll('#list img[data-ph]').forEach(img => { if (fotoMem[img.dataset.ph]) return; fotoObs ? fotoObs.observe(img) : caricaFoto(img); });
 }
@@ -566,6 +612,7 @@ function openForm(book, preset){
   FIELDS.forEach(k => $('#'+k).value = src[k] || '');
   setFonte(src.dewey ? (src.deweyFonte || 'manuale') : '');
   $('#fTitle').textContent = book ? 'Scheda libro' : 'Nuovo libro';
+  $('#chi').textContent = book && book.catalogatore ? 'Ultima modifica: ' + book.catalogatore + (book.updatedAt ? ' · ' + new Date(book.updatedAt).toLocaleDateString('it-IT') : '') + (book._coda ? ' · in attesa di invio' : '') : (book && book._coda ? 'In attesa di invio' : '');
   $('#delete').style.display = book ? '' : 'none';
   $('#serie').checked = !book && !!lsGet('bib.serie');
   setPhoto(book && book.photoId ? { id: book.photoId, blob: null, url: fotoMem[book.photoId] || BLANK } : { id:null, blob:null, url:null });
@@ -593,25 +640,103 @@ $('#form').addEventListener('submit', async e => {
   const v = Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()]));
   if (v.isbn) { const c = cleanIsbn(v.isbn); if (!c) return status('ISBN non valido: correggilo o lascialo vuoto.', true); v.isbn = c; }
   if (!v.titolo) return status('Inserisci almeno il titolo.', true);
+  const nome = await chiediNome();
+  const now = Date.now();
+  const book = Object.assign({}, editing || {}, v, {
+    id: editing ? editing.id : newId(), createdAt: editing ? (editing.createdAt || now) : now,
+    photoId: photo.id || '', deweyFonte: v.dewey ? (deweyFonte || 'manuale') : '', catalogatore: nome
+  });
+  delete book._coda;
+  await salvaLibro(book, photo.blob, editing && editing.photoId || '', false);
+});
+async function salvaLibro(book, blob, oldPhoto, forza){
   $('#save').disabled = true; status('Salvataggio…');
+  const again = !editing && $('#serie').checked;
   try {
-    let photoId = photo.id || '';
-    if (photo.blob) photoId = (await api('photo', { data: await b64(photo.blob), old: editing && editing.photoId || '' })).id;
-    if (photo.blob && photoId) { fotoMem[photoId] = URL.createObjectURL(photo.blob); try { const c = await caches.open('bib-foto'); await c.put(location.pathname + '__foto/' + encodeURIComponent(photoId), new Response(photo.blob)); } catch {} }
-    const book = Object.assign({}, editing || {}, v, { photoId, deweyFonte: v.dewey ? (deweyFonte || 'manuale') : '' });
-    const saved = (await api('save', { book })).book;
-    const i = books.findIndex(b => b.id === saved.id); if (i >= 0) books[i] = saved; else books.push(saved);
-    lsSet('bib.last', { piano: v.piano, stanza: v.stanza, scaffale: v.scaffale, proprietario: v.proprietario });
-    const again = !editing && $('#serie').checked;
+    if (blob) {
+      book.photoId = (await api('photo', { data: await b64(blob), old: oldPhoto })).id;
+      fotoMem[book.photoId] = URL.createObjectURL(blob);
+      try { const c = await caches.open('bib-foto'); await c.put(location.pathname + '__foto/' + encodeURIComponent(book.photoId), new Response(blob)); } catch {}
+    }
+    const r = await api('save', { book, forzaCopia: forza });
+    if (r.duplicate) {
+      $('#save').disabled = false; status('');
+      const d = r.duplicate;
+      ask(`«${d.titolo || d.isbn}» è già in catalogo${d.proprietario ? ' (di ' + d.proprietario + ')' : ''}${where(d) ? ', ' + where(d) : ''}${d.catalogatore ? ', inserito da ' + d.catalogatore : ''}. Salvarlo come altra copia?`,
+        () => salvaLibro(Object.assign(book, blob ? {} : {}), null, '', true),
+        () => { if (!books.find(x => x.id === d.id)) books.push(d); closeForm(); render(); openForm(d); });
+      return;
+    }
+    aggiorna(r.book);
+    lsSet('bib.last', { piano: book.piano, stanza: book.stanza, scaffale: book.scaffale, proprietario: book.proprietario });
     closeForm(); render(); toast('Libro salvato.');
     if (again) openScanner();
-  } catch (err) { status('Salvataggio non riuscito: ' + err.message, true); }
-  finally { $('#save').disabled = false; }
-});
+  } catch (err) {
+    if (err.rete) {
+      await mettiInCoda(book, blob, oldPhoto);
+      lsSet('bib.last', { piano: book.piano, stanza: book.stanza, scaffale: book.scaffale, proprietario: book.proprietario });
+      closeForm(); render(); toast('Senza connessione: il libro è salvato sul telefono e verrà inviato appena torna la rete.', 5000);
+      if (again) openScanner();
+    } else status('Salvataggio non riuscito: ' + err.message, true);
+  } finally { $('#save').disabled = false; }
+}
+function aggiorna(b){ const i = books.findIndex(x => x.id === b.id); if (i >= 0) books[i] = b; else books.push(b); }
+
+/* ---------- coda per il salvataggio senza rete ---------- */
+const DB_CODA = 'bib-coda';
+function idb(){ return new Promise((ok, ko) => { const r = indexedDB.open(DB_CODA, 1); r.onupgradeneeded = () => r.result.createObjectStore('q', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }); }
+async function codaOp(mode, fn){ const d = await idb(); return new Promise((ok, ko) => { const t = d.transaction('q', mode); const s = t.objectStore('q'); const r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => ko(t.error); }); }
+let coda = [];
+async function leggiCoda(){ try { coda = (await codaOp('readonly', s => s.getAll())) || []; } catch { coda = []; } mostraCoda(); }
+async function mettiInCoda(book, blob, oldPhoto){
+  const item = { id: book.id, book: Object.assign({}, book), blob: blob || null, oldPhoto: oldPhoto || '', t: Date.now() };
+  try { await codaOp('readwrite', s => s.put(item)); } catch { toast('Memoria del telefono non disponibile: libro non salvato.', 5000); return; }
+  coda = coda.filter(x => x.id !== item.id).concat(item);
+  if (blob) fotoMem['coda:' + book.id] = URL.createObjectURL(blob);
+  mergeCoda(); mostraCoda();
+}
+function mergeCoda(){ coda.forEach(it => aggiorna(Object.assign({}, it.book, { _coda: true }))); }
+function mostraCoda(){
+  const el = $('#coda');
+  el.style.display = coda.length ? 'block' : 'none';
+  el.textContent = coda.length ? `${coda.length} ${coda.length === 1 ? 'libro salvato' : 'libri salvati'} sul telefono, in attesa di connessione. Verranno inviati da soli.` : '';
+}
+let svuotando = false;
+async function svuotaCoda(){
+  if (svuotando || !coda.length || !cfg) return;
+  svuotando = true; let inviati = 0, doppi = [];
+  try {
+    for (const it of coda.slice().sort((a, b) => a.t - b.t)) {
+      const b = Object.assign({}, it.book);
+      if (it.blob) b.photoId = (await api('photo', { data: await b64(it.blob), old: it.oldPhoto })).id;
+      let r = await api('save', { book: b });
+      if (r.duplicate) { doppi.push(b.titolo || b.isbn); b.note = ((b.note || '') + ' [possibile doppione]').trim(); r = await api('save', { book: b, forzaCopia: true }); }
+      await codaOp('readwrite', s => s.delete(it.id));
+      coda = coda.filter(x => x.id !== it.id);
+      aggiorna(r.book); inviati++;
+    }
+  } catch (e) { /* rete ancora assente: si riprova più tardi */ }
+  finally {
+    svuotando = false; mostraCoda(); render();
+    if (inviati) toast(`${inviati} ${inviati === 1 ? 'libro inviato' : 'libri inviati'} al catalogo.` + (doppi.length ? ` Possibili doppioni (segnati nelle note): ${doppi.join(', ')}.` : ''), 6000);
+  }
+}
+window.addEventListener('online', svuotaCoda);
+setInterval(svuotaCoda, 60000);
+
+/* ---------- nome di chi cataloga ---------- */
+function chiediNome(){
+  const n = lsGet('bib.nome'); if (n) return Promise.resolve(n);
+  return new Promise(ok => {
+    $('#nomeIn').value = ''; $('#nomeDlg').classList.add('on'); setTimeout(() => $('#nomeIn').focus(), 50);
+    $('#nomeOk').onclick = () => { const v = $('#nomeIn').value.trim(); if (!v) return $('#nomeIn').focus(); lsSet('bib.nome', v); $('#nomeDlg').classList.remove('on'); ok(v); };
+  });
+}
+
 $('#delete').onclick = () => {
   const b = editing; if (!b) return;
-  ask(`Eliminare «${b.titolo || b.isbn}» dal catalogo? L'operazione non si può annullare.`, async () => {
-    try { await api('delete', { id: b.id }); books = books.filter(x => x.id !== b.id); closeForm(); render(); toast('Libro eliminato.'); }
+  ask(`Spostare «${b.titolo || b.isbn}» nel cestino? Potrai recuperarlo per 30 giorni.`, async () => {
+    try { await api('delete', { id: b.id }); books = books.filter(x => x.id !== b.id); closeForm(); render(); toast('Spostato nel cestino.'); }
     catch (e) { status('Eliminazione non riuscita: ' + e.message, true); }
   });
 };
@@ -643,6 +768,69 @@ $('#selDewey').onclick = async () => {
   } catch (e) { toast(`Interrotto dopo ${ok} libri: ${e.message}`, 5000); }
   finally { $('#selDewey').disabled = false; render(); }
 };
+
+/* ---------- spostamento in blocco ---------- */
+const MV = { mvPiano:'piano', mvStanza:'stanza', mvScaffale:'scaffale', mvPosizione:'posizione', mvProprietario:'proprietario' };
+$('#selMove').onclick = () => {
+  if (!sel.size) return toast('Seleziona almeno un libro.');
+  Object.keys(MV).forEach(k => $('#'+k).value = '');
+  $('#mvInfo').textContent = `${sel.size} ${sel.size === 1 ? 'libro selezionato' : 'libri selezionati'}.`;
+  $('#moveDlg').classList.add('on');
+};
+$('#mvNo').onclick = () => $('#moveDlg').classList.remove('on');
+$('#mvGo').onclick = async () => {
+  const campi = {}; Object.entries(MV).forEach(([k, f]) => { const v = $('#'+k).value.trim(); if (v) campi[f] = v; });
+  if (!Object.keys(campi).length) return $('#mvInfo').textContent = 'Compila almeno un campo.';
+  const nome = await chiediNome();
+  $('#mvGo').disabled = true;
+  try {
+    const ids = [...sel];
+    const r = await api('bulk', { ids, campi, catalogatore: nome });
+    books.forEach(b => { if (sel.has(b.id)) Object.assign(b, campi, { catalogatore: nome, updatedAt: Date.now() }); });
+    $('#moveDlg').classList.remove('on'); setSel(false); toast(`${r.n} ${r.n === 1 ? 'libro spostato' : 'libri spostati'}.`);
+  } catch (e) { $('#mvInfo').textContent = 'Spostamento non riuscito: ' + e.message; }
+  finally { $('#mvGo').disabled = false; }
+};
+
+/* ---------- cestino ---------- */
+async function apriCestino(){
+  $('#binDlg').classList.add('on'); $('#binList').innerHTML = '<p class="small">Carico…</p>';
+  try {
+    const j = await api('list', { cestino: true });
+    const l = j.books.sort((a, b) => b.eliminatoAt - a.eliminatoAt);
+    if (!l.length) { $('#binList').innerHTML = '<p class="empty">Il cestino è vuoto.</p>'; return; }
+    $('#binList').innerHTML = l.map(b => `<div class="book" style="grid-template-columns:minmax(0,1fr)">
+      <span><h2>${esc(b.titolo || 'Senza titolo')}</h2><span class="au">${esc(b.autori || '')} · eliminato il ${esc(new Date(b.eliminatoAt).toLocaleDateString('it-IT'))}</span></span>
+      <span class="row"><button class="ghost" type="button" data-r="${esc(b.id)}">Ripristina</button><button class="del" type="button" data-p="${esc(b.id)}">Elimina definitivamente</button></span></div>`).join('');
+  } catch (e) { $('#binList').innerHTML = ''; const p = document.createElement('p'); p.className = 'small'; p.textContent = 'Cestino non disponibile: ' + e.message; $('#binList').appendChild(p); }
+}
+$('#binBtn').onclick = apriCestino;
+$('#binClose').onclick = () => { $('#binDlg').classList.remove('on'); refresh(true); };
+$('#binList').addEventListener('click', e => {
+  const r = e.target.closest('[data-r]'), p = e.target.closest('[data-p]');
+  if (r) api('restore', { id: r.dataset.r }).then(() => { toast('Libro ripristinato.'); apriCestino(); }).catch(x => toast('Non riuscito: ' + x.message));
+  if (p) ask('Eliminare definitivamente questo libro e la sua foto? Non si potrà recuperare.', () => api('purge', { id: p.dataset.p }).then(() => { toast('Eliminato definitivamente.'); apriCestino(); }).catch(x => toast('Non riuscito: ' + x.message)));
+});
+
+/* ---------- libri senza ISBN: frontespizio ---------- */
+async function leggiFrontespizio(f, dalloScanner){
+  if (dalloScanner) { await closeScanner(); openForm(null, {}); }
+  status('Leggo il frontespizio…');
+  try {
+    const c = scaled(await loadImg(f), 1600);
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .85));
+    const r = await api('frontespizio', { data: await b64(blob) });
+    if (r.error) return status('Lettura non riuscita: ' + r.error, true);
+    let n = 0;
+    ['titolo','autori','curatori','editore','anno','collana','pagine'].forEach(k => { if (r[k] && !$('#'+k).value.trim()) { $('#'+k).value = r[k]; n++; } });
+    if (r.dewey && !$('#dewey').value.trim()) { $('#dewey').value = r.dewey; setFonte('catalogo'); }
+    if (!n) return status('Non sono riuscito a leggere i dati: riprova con più luce e il frontespizio dritto, oppure compila a mano.', true);
+    status(r.sbn ? 'Dati letti dal frontespizio e completati dal catalogo nazionale: controllali.' : 'Dati letti dal frontespizio: controllali. Nel catalogo nazionale non ho trovato la stessa edizione.');
+    if (!$('#dewey').value.trim() && $('#titolo').value.trim()) $('#classify').click();
+  } catch (e) { status('Lettura non riuscita: ' + e.message, true); }
+}
+$('#frontIn').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) leggiFrontespizio(f, false); });
+$('#scanFront').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) leggiFrontespizio(f, true); });
 
 /* ---------- etichette ---------- */
 function authorCode(a){
@@ -706,20 +894,21 @@ $('#lbGo').onclick = async () => {
 
 /* ---------- CSV ---------- */
 $('#csv').onclick = () => {
-  const cols = ['isbn','titolo','autori','editore','anno','dewey','deweyDesc','deweyFonte','piano','stanza','scaffale','posizione','proprietario','note'];
+  const cols = ['isbn','titolo','autori','curatori','editore','anno','collana','pagine','dewey','deweyDesc','deweyFonte','piano','stanza','scaffale','posizione','proprietario','note','catalogatore'];
   const q = s => '"' + String(s ?? '').replace(/"/g,'""') + '"';
   const txt = '﻿' + [cols.join(';')].concat(books.map(b => cols.map(c => q(b[c])).join(';'))).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' })); a.download = 'biblioteca.csv'; a.click();
 };
 
 /* ---------- collegamento e inviti ---------- */
-function openCfg(){ $('#cfgUrl').value = cfg ? cfg.u : ''; $('#cfgKey').value = cfg ? cfg.k : ''; $('#cfgMsg').textContent = ''; $('#cfg').classList.add('on'); }
+function openCfg(){ $('#cfgUrl').value = cfg ? cfg.u : ''; $('#cfgKey').value = cfg ? cfg.k : ''; $('#cfgNome').value = lsGet('bib.nome') || ''; $('#cfgMsg').textContent = ''; $('#cfg').classList.add('on'); }
 $('#cfgBtn').onclick = openCfg;
 $('#cfgClose').onclick = () => { if (cfg) $('#cfg').classList.remove('on'); };
 $('#cfgSave').onclick = async () => {
   const u = $('#cfgUrl').value.trim(), k = $('#cfgKey').value.trim();
   if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec/.test(u)) return $('#cfgMsg').textContent = 'L\'indirizzo deve essere quello dell\'App web e terminare con /exec.';
   if (!k) return $('#cfgMsg').textContent = 'Inserisci la chiave.';
+  if ($('#cfgNome').value.trim()) lsSet('bib.nome', $('#cfgNome').value.trim());
   const prev = cfg; cfg = { u, k }; $('#cfgMsg').textContent = 'Verifico il collegamento…';
   try { const j = await api('list'); lsSet('bib.cfg', cfg); books = j.books; $('#cfg').classList.remove('on'); banner(''); render(); toast('Biblioteca collegata.'); }
   catch (e) { cfg = prev; $('#cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message; }
@@ -737,6 +926,7 @@ setPhoto({ id:null, blob:null, url:null });
 const m = location.hash.match(/^#setup=(.+)$/);
 if (m) { try { const c = JSON.parse(decodeURIComponent(escape(atob(m[1])))); if (c.u && c.k) lsSet('bib.cfg', c); } catch {} history.replaceState(null, '', location.pathname); }
 cfg = lsGet('bib.cfg');
+leggiCoda().then(() => { mergeCoda(); if (books.length) render(); svuotaCoda(); });
 if (cfg) refresh(); else { $('#list').innerHTML = ''; $('#stats').textContent = 'Biblioteca non ancora collegata'; openCfg(); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
