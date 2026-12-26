@@ -174,7 +174,7 @@ input[readonly]{opacity:.8}
     <label class="btn" for="scanFile">Da foto</label>
     <input class="vh" id="scanFile" type="file" accept="image/*" capture="environment">
     <button type="button" id="scanManual">Scrivi ISBN</button>
-    <label class="btn" for="scanFront">Senza ISBN</label>
+    <label class="btn" for="scanFront">Leggi da foto</label>
     <input class="vh" id="scanFront" type="file" accept="image/*" capture="environment">
     <button type="button" id="scanClose">Chiudi</button>
   </div>
@@ -201,7 +201,7 @@ input[readonly]{opacity:.8}
         <label class="f">Pagine<input id="pagine" inputmode="numeric"></label>
       </div>
       <div class="row" style="margin-top:10px">
-        <label class="btn ghost" for="frontIn">Libro senza ISBN: leggi il frontespizio</label>
+        <label class="btn ghost" for="frontIn">Leggi da foto: frontespizio, ISBN, indice</label>
         <input class="vh" id="frontIn" type="file" accept="image/*" capture="environment">
       </div>
     </fieldset>
@@ -459,7 +459,18 @@ async function stopScanner(){ try { if (scanner && scanner.isScanning) await sca
 async function closeScanner(){ await stopScanner(); $('#scan').classList.remove('on'); }
 async function onCode(text){
   if (busyScan) return;
-  const isbn = cleanIsbn(text); if (!isbn) { $('#scanMsg').textContent = 'Codice letto, ma non è un ISBN: inquadra il codice del libro.'; return; }
+  const isbn = cleanIsbn(text);
+  if (!isbn) {
+    const t = String(text || '').replace(/\D/g, '');
+    if (/^977\d{10}$/.test(t)) {
+      busyScan = true; await closeScanner();
+      openForm(null, { note: 'Edizione venduta con periodico (codice a barre ' + t + ').' });
+      status('Edizione da edicola: il codice a barre non è un ISBN. Con «Leggi da foto» fotografa, una alla volta: il frontespizio, la pagina dei dati editoriali (con l\'ISBN, se c\'è) e l\'indice, che riporterò nelle note.');
+      return;
+    }
+    $('#scanMsg').textContent = 'Questo codice a barre non è l\'ISBN (succede per esempio con i Meridiani). Cerca «ISBN» sul retro del frontespizio: tocca «Scrivi ISBN», oppure «Leggi da foto» e fotografa quella pagina.';
+    return;
+  }
   busyScan = true;
   try { navigator.vibrate && navigator.vibrate(80); } catch {}
   await closeScanner();
@@ -927,8 +938,24 @@ async function leggiFrontespizio(f, dalloScanner){
     const r = await api('frontespizio', { data: await b64(blob) });
     if (r.error) return status('Lettura non riuscita: ' + r.error, true);
     let n = 0;
-    ['titolo','autori','curatori','editore','anno','collana','pagine'].forEach(k => { if (r[k] && !$('#'+k).value.trim()) { $('#'+k).value = r[k]; n++; } });
+    const isbnLetto = cleanIsbn(r.isbn);
+    if (isbnLetto && !cleanIsbn($('#isbn').value)) { $('#isbn').value = isbnLetto; n++; }
+    ['titolo','autori','curatori','editore','anno','collana','pagine'].forEach(k => { if (r[k] && !$('#'+k).value.trim()) { $('#'+k).value = String(r[k]).replace(/[\u0080-\u009F]/g, ''); n++; } });
     if (r.dewey && !$('#dewey').value.trim()) impostaDewey(r.dewey, r.deweyDesc || '', 'catalogo');
+    if (r.contenuti && r.contenuti.length) {
+      const nota = $('#note').value.trim(), nuovi = r.contenuti.filter(x => !nota.includes(x));
+      if (nuovi.length) {
+        $('#note').value = /contenuti:/i.test(nota) ? nota.replace(/\.\s*$/, '') + '; ' + nuovi.join('; ') + '.' : (nota ? nota + '\n' : '') + 'Contenuti: ' + nuovi.join('; ') + '.';
+        return status(`Indice letto: ${nuovi.length} ${nuovi.length === 1 ? 'voce aggiunta' : 'voci aggiunte'} alle note. Controllale prima di salvare.`);
+      }
+      return status('Indice letto: i contenuti erano già nelle note.');
+    }
+    if (isbnLetto && $('#isbn').value === isbnLetto) {
+      const dupl = books.find(b => b.isbn === isbnLetto && (!editing || b.id !== editing.id));
+      if (dupl) status(`ISBN ${isbnLetto} letto: attenzione, «${dupl.titolo || isbnLetto}» è già in catalogo.`, true);
+      else { status(`ISBN ${isbnLetto} letto dalla foto: cerco i dati…`); await lookup(isbnLetto); }
+      return;
+    }
     if (!n) return status('Non sono riuscito a leggere i dati: riprova con più luce e il frontespizio dritto, oppure compila a mano.', true);
     status(r.sbn ? 'Dati letti dal frontespizio e completati dal catalogo nazionale: controllali.' : 'Dati letti dal frontespizio: controllali. Nel catalogo nazionale non ho trovato la stessa edizione.');
     if (!$('#dewey').value.trim() && $('#titolo').value.trim()) $('#classify').click();
