@@ -194,6 +194,7 @@ legend{font-weight:600;padding:0 6px;color:var(--main2)}
         <label class="f w">Descrizione della classe<input id="deweyDesc" placeholder="es. Narrativa italiana, 1945-1999"></label>
       </div>
       <p class="small" id="dwSrc"></p>
+      <button type="button" class="ghost" id="dwOk" style="margin-top:8px;display:none">Confermo questa Dewey</button>
     </fieldset>
     <fieldset>
       <legend>Dove si trova</legend>
@@ -462,8 +463,10 @@ async function proposeDewey(b){
 }
 function setFonte(f){
   deweyFonte = f || '';
-  $('#dwSrc').textContent = { catalogo: 'Fonte: catalogo bibliotecario.', proposta: 'Proposta automatica: da verificare.', manuale: 'Inserita a mano.' }[deweyFonte] || '';
+  $('#dwSrc').textContent = { catalogo: 'Fonte: catalogo bibliotecario.', proposta: 'Proposta automatica: da verificare. Se è giusta, confermala; altrimenti tocca il numero e correggilo.', manuale: 'Inserita o confermata da te.' }[deweyFonte] || '';
+  $('#dwOk').style.display = deweyFonte === 'proposta' ? '' : 'none';
 }
+$('#dwOk').onclick = () => { setFonte('manuale'); status('Dewey confermata: tocca «Salva libro».'); };
 $('#dewey').addEventListener('input', () => setFonte($('#dewey').value.trim() ? 'manuale' : ''));
 async function lookup(isbn){
   status('Cerco i dati del libro…'); $('#lookup').disabled = true;
