@@ -1,0 +1,39 @@
+BIBLIOTECA DI CASA – INSTALLAZIONE (una volta sola, circa 15 minuti)
+
+A. ARCHIVIO CONDIVISO (Foglio Google)
+1. Crea un nuovo Foglio Google, chiamalo "Biblioteca di casa".
+2. Estensioni → Apps Script. Cancella il contenuto, incolla tutto Code.gs, salva.
+3. In alto scegli la funzione "setup" e premi Esegui. Autorizza l'accesso
+   (account Google → Avanzate → Vai a… → Consenti).
+4. Apri "Esecuzioni" (o il registro): trovi "CHIAVE DELLA BIBLIOTECA: …". Copiala.
+5. (Facoltativo, per la Dewey proposta quando i cataloghi non la hanno)
+   Impostazioni progetto (ingranaggio) → Proprietà script → Aggiungi:
+   GEMINI_API_KEY = la tua chiave di Google AI Studio.
+   Se il modello indicato in GEMINI_MODEL non è più disponibile, cambialo lì.
+6. Esegui il deployment → Nuovo deployment → tipo "App web".
+   Esegui come: Me. Chi ha accesso: Chiunque. Premi Esegui il deployment.
+   Copia l'URL dell'App web (termina con /exec).
+   Se in futuro modifichi Code.gs: Gestisci deployment → Modifica → Nuova versione.
+
+B. PUBBLICAZIONE DELL'APP (serve un indirizzo https perché la fotocamera funzioni)
+Con GitHub Pages (gratuito):
+1. Su github.com crea un repository pubblico, ad es. "biblioteca".
+2. "uploading an existing file": trascina TUTTO il contenuto della cartella
+   (index.html, manifest.webmanifest, sw.js, le icone e la cartella lib). Commit.
+3. Settings → Pages → Branch: main, cartella / (root) → Save.
+4. Dopo un minuto l'app è su https://TUONOME.github.io/biblioteca/
+In alternativa va bene qualsiasi hosting statico https (es. Netlify).
+Code.gs e questo file non servono online, ma non fanno danno.
+
+C. SUL TELEFONO
+1. Apri l'indirizzo dell'app in Chrome.
+2. Al primo avvio incolla URL dell'App web e chiave → Collega.
+3. Menu ⋮ → "Installa app" (o "Aggiungi a schermata Home").
+4. "Scansiona ISBN": al primo uso Chrome chiede il permesso per la fotocamera.
+
+D. FAMIGLIA
+Nell'app premi "Invita" e invia il link: chi lo apre è già collegato.
+Attenzione: chi ha il link può leggere e modificare il catalogo; non pubblicarlo.
+
+Dove stanno i dati: foglio "Libri" del tuo Foglio Google; foto nella cartella
+Drive "Biblioteca di casa – foto" (condivise con link, visibili a chi ha il link).

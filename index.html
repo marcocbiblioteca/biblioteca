@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#7a1f3d">
+<title>Biblioteca di casa</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7f3f4,#140d10);--card:light-dark(#fff,#21161b);--ink:light-dark(#1d1216,#f3e9ec);--mute:light-dark(#6d5a61,#b9a4ab);--line:light-dark(#e6d9dd,#3a2930);--main:#7a1f3d;--main2:light-dark(#5e1730,#a8335b);--acc:light-dark(#08807f,#3cc7c4);--err:light-dark(#b42318,#ff8a7a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:110px}
+h1,h2{font-family:Georgia,"Times New Roman",serif;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button,.btn{min-height:44px;border-radius:12px;border:0;padding:0 16px;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:disabled{opacity:.55}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.pri{background:var(--main);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.small{font-size:13px;color:var(--mute);margin:6px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{background:var(--main);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 16px 16px}
+.wrap{max-width:900px;margin:0 auto}
+.hrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+header h1{font-size:32px}
+header .ghost{color:#fff;border-color:#a8335b;min-height:40px;padding:0 12px;font-size:14px}
+#stats{margin:6px 0 12px;color:#f1d4de;font-size:15px}
+#q{width:100%;min-height:48px;border-radius:12px;border:0;padding:0 14px;background:#fff;color:#1d1216}
+.filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.filters select{min-height:44px;border-radius:10px;border:1px solid #a8335b;background:var(--main2);color:#fff;padding:0 8px;width:100%}
+@media(max-width:560px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#banner{display:none;margin:12px auto 0;max-width:900px;padding:12px 16px;border-radius:12px;background:light-dark(#fde8e6,#3a1714);color:var(--err)}
+
+main{padding:16px}
+#list{display:grid;gap:10px}
+.book{position:relative;display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:left;width:100%;font-weight:400;color:var(--ink)}
+.book img,.ph{width:72px;height:96px;object-fit:cover;border-radius:6px;background:var(--line);display:grid;place-items:center;color:var(--mute);font-size:12px}
+.book h2{font-size:18px;margin-bottom:2px}
+.book .au{color:var(--mute);font-size:15px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tag{font-size:13px;padding:2px 8px;border-radius:99px;background:light-dark(#f1e6ea,#2f2026)}
+.tag.own{background:light-dark(#d7f0ef,#113a39);color:light-dark(#05504f,#9fe7e4)}
+.tag.dw{background:var(--main);color:#fff;font-weight:600}
+.tag.dw.prop{background:transparent;color:var(--main2);border:1px dashed currentColor}
+.chk{position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:50%;border:2px solid var(--line);background:var(--card);display:grid;place-items:center;color:#fff;font-weight:700}
+.book.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.book.on .chk{background:var(--acc);border-color:var(--acc)}
+.empty{text-align:center;color:var(--mute);padding:40px 12px}
+.empty h2{font-size:24px;color:var(--ink);margin-bottom:8px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px}
+
+.dock{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%);display:flex;gap:10px;justify-content:center;z-index:4}
+.dock button{min-height:58px;font-size:17px;box-shadow:0 6px 18px rgb(0 0 0 / .25)}
+.scan{background:var(--acc);color:#fff;flex:1;max-width:420px}
+.manual{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+#selbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+#selbar .row{max-width:900px;margin:0 auto;align-items:center}
+#selN{font-weight:600;margin-inline-end:auto}
+body.sel #selbar{display:block}body.sel .dock{display:none}
+
+/* scanner */
+#scan{position:fixed;inset:0;z-index:15;background:#000;display:none;flex-direction:column;color:#fff}
+#scan.on{display:flex}
+#reader{flex:1;width:100%;overflow:hidden}
+#reader video{width:100%!important;height:100%!important;object-fit:cover}
+.sctop{position:absolute;top:0;left:0;right:0;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;background:linear-gradient(rgb(0 0 0 / .7),transparent);text-align:center;font-size:17px;z-index:2}
+.scbot{position:absolute;bottom:0;left:0;right:0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center;flex-wrap:wrap;background:linear-gradient(transparent,rgb(0 0 0 / .75));z-index:2}
+.scbot button,.scbot .btn{background:rgb(255 255 255 / .16);color:#fff;border:1px solid rgb(255 255 255 / .4)}
+#scanMsg{margin-top:6px;font-size:14px;color:#cfe}
+
+/* scheda */
+.ov{position:fixed;inset:0;background:rgb(0 0 0 / .5);display:none;z-index:10;overflow-y:auto}
+.ov.on{display:block}
+.sheet{background:var(--bg);max-width:640px;margin:0 auto;min-height:100%;padding:calc(16px + env(safe-area-inset-top)) 16px 130px}
+.sheet .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.sheet h2{font-size:26px}
+.x{background:var(--card);border:1px solid var(--line)}
+fieldset{border:1px solid var(--line);border-radius:14px;padding:12px;margin:0 0 12px;background:var(--card)}
+legend{font-weight:600;padding:0 6px;color:var(--main2)}
+.g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:460px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.f.w{grid-column:1/-1}
+.f input,.f textarea,.f select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:8px 10px;width:100%}
+.f label{display:flex;align-items:center;gap:8px;min-height:36px;color:var(--ink);font-size:15px}
+.f input[type=checkbox]{width:22px;height:22px;min-height:0;margin:0}
+#status{font-size:14px;color:var(--mute);min-height:20px;margin:0 0 10px}
+#status.err{color:var(--err)}
+.photo{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:center}
+#prev{width:110px;height:146px;object-fit:cover;border-radius:8px;background:var(--line)}
+.del{background:transparent;color:var(--err);border:1px solid currentColor}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:11}
+.bar .row{max-width:640px;margin:0 auto;justify-content:space-between}
+
+.ov2{position:fixed;inset:0;background:rgb(0 0 0 / .5);display:none;place-items:center;z-index:20;padding:16px}
+.ov2.on{display:grid}
+.box{background:var(--card);border-radius:16px;padding:20px;max-width:440px;width:100%;max-height:100%;overflow-y:auto}
+.box h2{font-size:24px;margin-bottom:12px}
+.box p{margin:0 0 14px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:none;z-index:30;max-width:calc(100% - 32px)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="hrow"><h1>Biblioteca di casa</h1><button class="ghost" id="invite" type="button">Invita</button></div>
+    <div id="stats">Collegamento all'archivio…</div>
+    <input id="q" type="search" placeholder="Cerca titolo, autore, ISBN, Dewey…" autocomplete="off">
+    <div class="filters">
+      <select id="fOwner" aria-label="Proprietario"></select>
+      <select id="fFloor" aria-label="Piano"></select>
+      <select id="fRoom" aria-label="Stanza"></select>
+      <select id="fClass" aria-label="Classe Dewey"></select>
+      <select id="fStato" aria-label="Stato">
+        <option value="">Tutti gli stati</option>
+        <option value="nodewey">Senza Dewey</option>
+        <option value="proposta">Dewey da verificare</option>
+        <option value="noetic">Da etichettare</option>
+      </select>
+      <select id="fSort" aria-label="Ordina">
+        <option value="titolo">Ordina: titolo</option>
+        <option value="autori">Ordina: autore</option>
+        <option value="dewey">Ordina: Dewey</option>
+        <option value="luogo">Ordina: collocazione</option>
+        <option value="recenti">Ordina: più recenti</option>
+      </select>
+    </div>
+  </div>
+</header>
+<div id="banner" role="alert"></div>
+
+<main class="wrap">
+  <div id="list"><p class="empty">Caricamento del catalogo…</p></div>
+  <div class="tools">
+    <button class="ghost" id="selOn" type="button">Seleziona più libri</button>
+    <button class="ghost" id="csv" type="button">Scarica CSV</button>
+    <button class="ghost" id="cfgBtn" type="button">Collegamento</button>
+  </div>
+</main>
+
+<div class="dock">
+  <button class="scan" id="scanBtn" type="button">Scansiona ISBN</button>
+  <button class="manual" id="addManual" type="button">+ A mano</button>
+</div>
+<div id="selbar"><div class="row">
+  <span id="selN">0 selezionati</span>
+  <button class="ghost" id="selAll" type="button">Tutti i visibili</button>
+  <button class="ghost" id="selDewey" type="button">Assegna Dewey</button>
+  <button class="pri" id="selPrint" type="button">Etichette</button>
+  <button class="ghost" id="selOff" type="button">Fine</button>
+</div></div>
+
+<!-- scanner a fotocamera -->
+<div id="scan" role="dialog" aria-modal="true" aria-label="Scansione ISBN">
+  <div class="sctop">Inquadra il codice a barre sul retro del libro<div id="scanMsg"></div></div>
+  <div id="reader"></div>
+  <div class="scbot">
+    <button type="button" id="torch" style="display:none">Torcia</button>
+    <label class="btn" for="scanFile">Da foto</label>
+    <input class="vh" id="scanFile" type="file" accept="image/*" capture="environment">
+    <button type="button" id="scanManual">Scrivi ISBN</button>
+    <button type="button" id="scanClose">Chiudi</button>
+  </div>
+</div>
+<div id="fileReader" style="display:none"></div>
+
+<!-- scheda libro -->
+<div class="ov" id="ov" role="dialog" aria-modal="true" aria-labelledby="fTitle">
+  <form class="sheet" id="form" novalidate>
+    <div class="top"><h2 id="fTitle">Nuovo libro</h2><button type="button" class="x" id="close">Chiudi</button></div>
+    <p id="status" aria-live="polite"></p>
+    <fieldset>
+      <legend>Dati bibliografici</legend>
+      <div class="g">
+        <label class="f">ISBN<input id="isbn" inputmode="numeric" autocomplete="off"></label>
+        <div class="f" style="align-self:end"><button type="button" class="ghost" id="lookup">Cerca dati</button></div>
+        <label class="f w">Titolo<input id="titolo"></label>
+        <label class="f w">Autori<input id="autori" placeholder="Nome Cognome; Nome Cognome"></label>
+        <label class="f">Editore<input id="editore"></label>
+        <label class="f">Anno<input id="anno" inputmode="numeric"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Classificazione Dewey</legend>
+      <div class="g">
+        <label class="f">Numero Dewey<input id="dewey" inputmode="decimal" placeholder="es. 853.914" autocomplete="off"></label>
+        <div class="f" style="align-self:end"><button type="button" class="ghost" id="classify">Proponi Dewey</button></div>
+        <label class="f w">Descrizione della classe<input id="deweyDesc" placeholder="es. Narrativa italiana, 1945-1999"></label>
+      </div>
+      <p class="small" id="dwSrc"></p>
+    </fieldset>
+    <fieldset>
+      <legend>Dove si trova</legend>
+      <div class="g g3">
+        <label class="f">Piano<input id="piano" list="dlPiano" autocomplete="off"></label>
+        <label class="f">Stanza<input id="stanza" list="dlStanza" autocomplete="off"></label>
+        <label class="f">Scaffale<input id="scaffale" list="dlScaffale" autocomplete="off"></label>
+        <label class="f w">Posizione sullo scaffale<input id="posizione" placeholder="es. ripiano 3, seconda fila"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Di chi è</legend>
+      <label class="f">Appartiene a<input id="proprietario" list="dlOwner" autocomplete="off"></label>
+    </fieldset>
+    <fieldset>
+      <legend>Foto del volume</legend>
+      <div class="photo">
+        <img id="prev" alt="Foto del volume">
+        <div>
+          <div class="row">
+            <label class="btn ghost" for="photoIn" id="photoBtn">Scatta foto</label>
+            <input class="vh" id="photoIn" type="file" accept="image/*" capture="environment">
+            <button type="button" class="ghost" id="photoRm">Rimuovi</button>
+          </div>
+          <p class="small">La foto viene ridotta e salvata nella cartella Drive della biblioteca.</p>
+        </div>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Note</legend>
+      <label class="f">Prestiti, condizioni, dedica…<textarea id="note" rows="2"></textarea></label>
+      <label class="f" style="margin-top:8px"><label><input type="checkbox" id="serie"> Dopo il salvataggio, scansiona il libro successivo</label></label>
+    </fieldset>
+    <div class="bar"><div class="row">
+      <button type="button" class="del" id="delete">Elimina</button>
+      <button type="button" class="ghost" id="printOne">Etichetta</button>
+      <button type="submit" class="pri" id="save">Salva libro</button>
+    </div></div>
+  </form>
+</div>
+<datalist id="dlPiano"></datalist><datalist id="dlStanza"></datalist><datalist id="dlScaffale"></datalist><datalist id="dlOwner"></datalist>
+
+<!-- etichette -->
+<div class="ov2" id="lab" role="dialog" aria-modal="true" aria-labelledby="labT"><div class="box">
+  <h2 id="labT">Stampa etichette</h2>
+  <div class="g" style="grid-template-columns:minmax(0,1fr)">
+    <label class="f">Foglio di etichette (A4)<select id="lbFmt"></select></label>
+    <label class="f">Inizia dall'etichetta n. (per fogli già usati)<input id="lbStart" type="number" min="1" value="1" inputmode="numeric"></label>
+    <div class="f">Contenuto oltre a Dewey e sigla autore
+      <label><input type="checkbox" id="lbTitle" checked> Titolo</label>
+      <label><input type="checkbox" id="lbOwner" checked> Proprietario</label>
+      <label><input type="checkbox" id="lbPlace"> Scaffale</label>
+      <label><input type="checkbox" id="lbBorder"> Contorno da ritagliare (carta normale)</label>
+      <label><input type="checkbox" id="lbMark" checked> Segna i libri come etichettati</label>
+    </div>
+  </div>
+  <p class="small" id="lbInfo" style="margin:10px 0 14px"></p>
+  <div class="row" style="justify-content:flex-end"><button class="ghost" id="lbClose" type="button">Annulla</button><button class="pri" id="lbGo" type="button">Scarica PDF</button></div>
+</div></div>
+
+<!-- collegamento all'archivio -->
+<div class="ov2" id="cfg" role="dialog" aria-modal="true" aria-labelledby="cfgT"><div class="box">
+  <h2 id="cfgT">Collega la biblioteca</h2>
+  <p>Incolla l'indirizzo dell'App web di Apps Script e la chiave della biblioteca. Chi riceve un invito non deve fare nulla: il collegamento è già incluso.</p>
+  <div class="g" style="grid-template-columns:minmax(0,1fr)">
+    <label class="f">Indirizzo App web (termina con /exec)<input id="cfgUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label class="f">Chiave della biblioteca<input id="cfgKey" autocomplete="off"></label>
+  </div>
+  <p class="small" id="cfgMsg"></p>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ghost" id="cfgClose" type="button">Annulla</button><button class="pri" id="cfgSave" type="button">Collega</button></div>
+</div></div>
+
+<div class="ov2" id="conf"><div class="box"><p id="confMsg"></p><div class="row" style="justify-content:flex-end"><button class="ghost" id="confNo" type="button">Annulla</button><button class="pri" id="confYes" type="button">Conferma</button></div></div></div>
+<div id="toast" role="status"></div>
+
+<script src="lib/html5-qrcode.min.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const FIELDS = ['isbn','titolo','autori','editore','anno','dewey','deweyDesc','piano','stanza','scaffale','posizione','proprietario','note'];
+const CLASSI = ['Informatica e opere generali','Filosofia e psicologia','Religione','Scienze sociali','Linguaggio','Scienze naturali e matematica','Tecnologia','Arti e tempo libero','Letteratura','Storia e geografia'];
+const FORMATI = [
+  { n:'70 × 37 mm · 24 per foglio (3×8)', c:3, r:8, w:70, h:37, l:0, t:0.5, px:70, py:37 },
+  { n:'52,5 × 29,7 mm · 40 per foglio (4×10)', c:4, r:10, w:52.5, h:29.7, l:0, t:0, px:52.5, py:29.7 },
+  { n:'38,1 × 21,2 mm · 65 per foglio (5×13)', c:5, r:13, w:38.1, h:21.2, l:4.65, t:10.7, px:40.64, py:21.2 }
+];
+let cfg = null, books = [], editing = null, deweyFonte = '', photo = { id:null, blob:null, url:null };
+let selMode = false, sel = new Set(), visible = [], labList = [], scanner = null, busyScan = false;
+
+/* ---------- utilità ---------- */
+function toast(t, ms){ const el=$('#toast'); el.textContent=t; el.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>el.style.display='none', ms||3200); }
+function status(t, err){ const s=$('#status'); s.textContent=t||''; s.className=err?'err':''; }
+function banner(t){ const b=$('#banner'); b.textContent=t||''; b.style.display=t?'block':'none'; }
+function ask(msg, yes, no){ $('#confMsg').textContent=msg; $('#conf').classList.add('on'); $('#confYes').onclick=()=>{ $('#conf').classList.remove('on'); yes(); }; $('#confNo').onclick=()=>{ $('#conf').classList.remove('on'); if (no) no(); }; }
+const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+function lsGet(k){ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch{ return null; } }
+function lsSet(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} }
+const photoUrl = id => 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w600';
+
+/* ---------- archivio (Apps Script) ---------- */
+async function api(op, data){
+  if (!cfg) throw new Error('Biblioteca non collegata');
+  const r = await fetch(cfg.u, { method:'POST', body: JSON.stringify(Object.assign({ key: cfg.k, op }, data || {})) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Errore del servizio');
+  return j;
+}
+async function refresh(quiet){
+  if (!cfg) return;
+  try { const j = await api('list'); books = j.books; banner(''); render(); }
+  catch (e) { if (!quiet) banner('Archivio non raggiungibile: ' + e.message + '. Controlla connessione e collegamento.'); }
+}
+setInterval(() => { if (document.visibilityState === 'visible' && !$('#ov').classList.contains('on')) refresh(true); }, 30000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(true); });
+
+/* ---------- ISBN ---------- */
+function cleanIsbn(raw){
+  const s = String(raw||'').toUpperCase().replace(/[^0-9X]/g,'');
+  if (/^\d{13}$/.test(s)) {
+    if (!/^97[89]/.test(s)) return null;
+    let sum = 0; for (let i=0;i<12;i++) sum += +s[i] * (i%2 ? 3 : 1);
+    return ((10 - sum%10) % 10) === +s[12] ? s : null;
+  }
+  if (/^\d{9}[\dX]$/.test(s)) {
+    let sum = 0; for (let i=0;i<10;i++) sum += (s[i]==='X'?10:+s[i]) * (10-i);
+    if (sum % 11) return null;
+    const b = '978' + s.slice(0,9); let t = 0; for (let i=0;i<12;i++) t += +b[i] * (i%2 ? 3 : 1);
+    return b + ((10 - t%10) % 10);
+  }
+  return null;
+}
+
+/* ---------- scanner a fotocamera ---------- */
+async function openScanner(){
+  $('#scan').classList.add('on'); $('#scanMsg').textContent = 'Avvio della fotocamera…'; busyScan = false;
+  try {
+    scanner = scanner || new Html5Qrcode('reader', { formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13], experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+    await scanner.start({ facingMode: 'environment' },
+      { fps: 12, qrbox: (w, h) => ({ width: Math.floor(Math.min(w * 0.85, 380)), height: Math.floor(Math.min(h * 0.3, 170)) }), disableFlip: true },
+      onCode, () => {});
+    $('#scanMsg').textContent = 'Tieni il libro fermo a 15–20 cm.';
+    try { const caps = scanner.getRunningTrackCapabilities(); $('#torch').style.display = caps && caps.torch ? '' : 'none'; } catch {}
+  } catch (e) {
+    $('#scanMsg').textContent = 'Fotocamera non disponibile (' + (e && e.name === 'NotAllowedError' ? 'permesso negato: abilitalo nelle impostazioni del sito' : 'errore di avvio') + '). Usa «Da foto» o «Scrivi ISBN».';
+  }
+}
+async function stopScanner(){ try { if (scanner && scanner.isScanning) await scanner.stop(); } catch {} }
+async function closeScanner(){ await stopScanner(); $('#scan').classList.remove('on'); }
+async function onCode(text){
+  if (busyScan) return;
+  const isbn = cleanIsbn(text); if (!isbn) { $('#scanMsg').textContent = 'Codice letto, ma non è un ISBN: inquadra il codice del libro.'; return; }
+  busyScan = true;
+  try { navigator.vibrate && navigator.vibrate(80); } catch {}
+  await closeScanner();
+  gotIsbn(isbn);
+}
+let torchOn = false;
+$('#torch').onclick = async () => { try { torchOn = !torchOn; await scanner.applyVideoConstraints({ advanced: [{ torch: torchOn }] }); } catch { toast('Torcia non disponibile.'); } };
+$('#scanBtn').onclick = openScanner;
+$('#scanClose').onclick = closeScanner;
+$('#scanManual').onclick = async () => { await closeScanner(); openForm(null, {}); $('#isbn').focus(); };
+$('#scanFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  await stopScanner(); $('#scanMsg').textContent = 'Leggo la foto…';
+  let isbn = null;
+  try { const r = new Html5Qrcode('fileReader', { formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13], experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false }); isbn = cleanIsbn(await r.scanFile(f, false)); } catch {}
+  if (isbn) { $('#scan').classList.remove('on'); gotIsbn(isbn); }
+  else { $('#scanMsg').textContent = 'Nessun ISBN nella foto. Riprova più da vicino o scrivilo.'; openScanner(); }
+});
+function gotIsbn(isbn){
+  const dup = books.find(b => b.isbn === isbn);
+  if (dup) {
+    ask(`«${dup.titolo || isbn}» è già in catalogo${dup.proprietario ? ' (di ' + dup.proprietario + ')' : ''}. Aggiungere un'altra copia? «Annulla» apre la scheda esistente.`,
+      () => { openForm(null, { isbn, titolo: dup.titolo, autori: dup.autori, editore: dup.editore, anno: dup.anno, dewey: dup.dewey, deweyDesc: dup.deweyDesc, deweyFonte: dup.deweyFonte }); status('Nuova copia: indica collocazione e proprietario.'); },
+      () => openForm(dup));
+    return;
+  }
+  openForm(null, { isbn });
+  lookup(isbn);
+}
+
+/* ---------- dati bibliografici e Dewey ---------- */
+function deweyClean(s){ const m = String(s||'').replace(/\//g,'').match(/\d{3}(\.\d+)?/); return m ? m[0] : ''; }
+async function fetchMeta(isbn){
+  const o = {};
+  try {
+    const r = await (await fetch('https://www.googleapis.com/books/v1/volumes?q=isbn:' + isbn)).json();
+    const v = r.items && r.items[0] && r.items[0].volumeInfo;
+    if (v) { o.titolo = [v.title, v.subtitle].filter(Boolean).join('. '); o.autori = (v.authors||[]).join('; '); o.editore = v.publisher || ''; o.anno = (v.publishedDate||'').slice(0,4); }
+  } catch {}
+  try {
+    const r = await (await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&jscmd=data&format=json`)).json();
+    const d = r['ISBN:' + isbn];
+    if (d) {
+      o.titolo = o.titolo || [d.title, d.subtitle].filter(Boolean).join('. ');
+      o.autori = o.autori || (d.authors||[]).map(a => a.name).join('; ');
+      o.editore = o.editore || (d.publishers && d.publishers[0] && d.publishers[0].name) || '';
+      o.anno = o.anno || ((d.publish_date||'').match(/\d{4}/)||[''])[0];
+      const dd = deweyClean(d.classifications && d.classifications.dewey_decimal_class && d.classifications.dewey_decimal_class[0]);
+      if (dd) { o.dewey = dd; o.deweyFonte = 'catalogo'; }
+    }
+  } catch {}
+  return o;
+}
+async function proposeDewey(b){
+  const j = await api('dewey', { book: b });
+  if (j.error && !j.dewey) throw new Error(j.error);
+  return j.dewey ? { dewey: j.dewey, deweyDesc: j.deweyDesc || '', deweyFonte: 'proposta' } : null;
+}
+function setFonte(f){
+  deweyFonte = f || '';
+  $('#dwSrc').textContent = { catalogo: 'Fonte: catalogo bibliotecario (Open Library).', proposta: 'Proposta automatica (Gemini): da verificare.', manuale: 'Inserita a mano.' }[deweyFonte] || '';
+}
+$('#dewey').addEventListener('input', () => setFonte($('#dewey').value.trim() ? 'manuale' : ''));
+async function lookup(isbn){
+  status('Cerco i dati del libro…'); $('#lookup').disabled = true;
+  try {
+    const m = await fetchMeta(isbn);
+    if (cleanIsbn($('#isbn').value) !== isbn) return;
+    let n = 0;
+    for (const k of ['titolo','autori','editore','anno']) if (m[k] && !$('#'+k).value.trim()) { $('#'+k).value = m[k]; n++; }
+    if (m.dewey && !$('#dewey').value.trim()) { $('#dewey').value = m.dewey; setFonte('catalogo'); }
+    if (!n) { status('Nessun dato trovato per questo ISBN: compila a mano, poi «Proponi Dewey».'); return; }
+    if (!$('#dewey').value.trim()) {
+      status('Dati trovati. Cerco una proposta Dewey…');
+      try { const d = await proposeDewey(Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()]))); if (d && !$('#dewey').value.trim()) { $('#dewey').value = d.dewey; $('#deweyDesc').value = d.deweyDesc; setFonte('proposta'); } } catch {}
+    }
+    status('Dati trovati: controllali prima di salvare.');
+  } finally { $('#lookup').disabled = false; }
+}
+$('#lookup').onclick = () => { const v = cleanIsbn($('#isbn').value); if (!v) return status('ISBN non valido: controlla le cifre.', true); $('#isbn').value = v; lookup(v); };
+$('#classify').onclick = async () => {
+  const b = Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()]));
+  if (!b.titolo) return status('Serve almeno il titolo.', true);
+  $('#classify').disabled = true; status('Cerco la classificazione Dewey…');
+  try {
+    let d = null;
+    const cIsbn = cleanIsbn(b.isbn);
+    if (cIsbn) { const m = await fetchMeta(cIsbn); if (m.dewey) d = { dewey: m.dewey, deweyDesc: '', deweyFonte: 'catalogo' }; }
+    if (!d) d = await proposeDewey(b);
+    if (!d) return status('Nessuna classificazione affidabile: inseriscila a mano.');
+    $('#dewey').value = d.dewey; if (d.deweyDesc) $('#deweyDesc').value = d.deweyDesc; setFonte(d.deweyFonte);
+    status(d.deweyFonte === 'catalogo' ? 'Dewey trovata in un catalogo bibliotecario.' : 'Dewey proposta: verificala prima di salvare.');
+  } catch (e) { status('Proposta non riuscita: ' + e.message, true); }
+  finally { $('#classify').disabled = false; }
+};
+
+/* ---------- elenco ---------- */
+const distinct = k => [...new Set(books.map(b => (b[k]||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'it'));
+function fillSelect(sel, label, vals){ const cur = sel.value; sel.innerHTML = `<option value="">${esc(label)}</option>` + vals.map(v=>`<option>${esc(v)}</option>`).join(''); sel.value = vals.includes(cur) ? cur : ''; }
+function fillLists(){
+  const dl = (id,k) => $(id).innerHTML = distinct(k).map(v=>`<option value="${esc(v)}">`).join('');
+  dl('#dlPiano','piano'); dl('#dlStanza','stanza'); dl('#dlScaffale','scaffale'); dl('#dlOwner','proprietario');
+  fillSelect($('#fOwner'),'Tutti i proprietari',distinct('proprietario'));
+  fillSelect($('#fFloor'),'Tutti i piani',distinct('piano'));
+  fillSelect($('#fRoom'),'Tutte le stanze',distinct('stanza'));
+  const fc = $('#fClass'), cur = fc.value;
+  fc.innerHTML = '<option value="">Tutte le classi Dewey</option>' + CLASSI.map((c,i)=>`<option value="${i}">${i}00 ${esc(c)}</option>`).join('');
+  fc.value = cur;
+}
+const where = b => [b.piano && 'Piano ' + b.piano, b.stanza, b.scaffale && 'Scaffale ' + b.scaffale].filter(Boolean).join(' · ');
+const deweyNum = b => b.dewey ? parseFloat(b.dewey) : Infinity;
+function render(){
+  fillLists();
+  const q = norm($('#q').value).trim(), o=$('#fOwner').value, f=$('#fFloor').value, r=$('#fRoom').value, s=$('#fSort').value, c=$('#fClass').value, st=$('#fStato').value;
+  const list = books.filter(b =>
+    (!o || b.proprietario===o) && (!f || b.piano===f) && (!r || b.stanza===r) && (!c || (b.dewey||'')[0]===c) &&
+    (!st || (st==='nodewey' && !b.dewey) || (st==='proposta' && b.dewey && b.deweyFonte==='proposta') || (st==='noetic' && !b.etichettaAt)) &&
+    (!q || norm([b.titolo,b.autori,b.isbn,b.editore,b.dewey,b.deweyDesc].join(' ')).includes(q)));
+  const key = { titolo:b=>norm(b.titolo), autori:b=>norm(b.autori), luogo:b=>norm([b.piano,b.stanza,b.scaffale,b.posizione].join('|')) }[s];
+  list.sort(s==='recenti' ? (a,b)=>(b.createdAt||0)-(a.createdAt||0)
+    : s==='dewey' ? (a,b)=>(deweyNum(a)-deweyNum(b)) || norm(a.autori).localeCompare(norm(b.autori),'it')
+    : (a,b)=>key(a).localeCompare(key(b),'it'));
+  visible = list;
+  const owners = {}; books.forEach(b => { const k=b.proprietario||'Senza proprietario'; owners[k]=(owners[k]||0)+1; });
+  $('#stats').textContent = books.length ? `${books.length} ${books.length===1?'libro':'libri'} · ` + Object.entries(owners).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k} ${v}`).join(' · ') : 'Catalogo vuoto';
+  if (!books.length) { $('#list').innerHTML = `<div class="empty"><h2>Nessun libro ancora</h2><p>Tocca «Scansiona ISBN» e inquadra il codice a barre sul retro di un libro.</p></div>`; return; }
+  if (!list.length) { $('#list').innerHTML = `<p class="empty">Nessun libro corrisponde alla ricerca.</p>`; return; }
+  $('#list').innerHTML = list.map(b => `<button class="book${selMode && sel.has(b.id) ? ' on' : ''}" type="button" data-id="${esc(b.id)}">
+    ${selMode ? `<span class="chk" aria-hidden="true">${sel.has(b.id) ? '✓' : ''}</span>` : ''}
+    ${b.photoId ? `<img src="${esc(photoUrl(b.photoId))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ph">senza foto</span>`}
+    <span><h2>${esc(b.titolo || 'Senza titolo')}</h2><span class="au">${esc(b.autori || '')}${b.anno ? ' · ' + esc(b.anno) : ''}</span>
+    <span class="tags">${b.dewey ? `<span class="tag dw${b.deweyFonte==='proposta' ? ' prop' : ''}">${esc(b.dewey)}${b.deweyFonte==='proposta' ? ' ?' : ''}</span>` : ''}${where(b) ? `<span class="tag">${esc(where(b))}</span>` : ''}${b.proprietario ? `<span class="tag own">${esc(b.proprietario)}</span>` : ''}</span></span>
+  </button>`).join('');
+}
+$('#list').addEventListener('click', e => {
+  const c = e.target.closest('.book'); if (!c) return;
+  if (selMode) { const id = c.dataset.id; sel.has(id) ? sel.delete(id) : sel.add(id); updSel(); render(); return; }
+  openForm(books.find(b => b.id === c.dataset.id));
+});
+['#q','#fOwner','#fFloor','#fRoom','#fSort','#fClass','#fStato'].forEach(id => $(id).addEventListener('input', render));
+
+/* ---------- scheda ---------- */
+function setPhoto(p){
+  if (photo.url && photo.blob) URL.revokeObjectURL(photo.url);
+  photo = p;
+  $('#prev').src = p.url || 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+  $('#photoRm').style.display = p.url ? '' : 'none';
+  $('#photoBtn').textContent = p.url ? 'Rifai foto' : 'Scatta foto';
+}
+function openForm(book, preset){
+  editing = book || null;
+  const last = lsGet('bib.last') || {};
+  const src = book || Object.assign({ piano:last.piano, stanza:last.stanza, scaffale:last.scaffale, proprietario:last.proprietario }, preset);
+  FIELDS.forEach(k => $('#'+k).value = src[k] || '');
+  setFonte(src.dewey ? (src.deweyFonte || 'manuale') : '');
+  $('#fTitle').textContent = book ? 'Scheda libro' : 'Nuovo libro';
+  $('#delete').style.display = book ? '' : 'none';
+  $('#serie').checked = !book && !!lsGet('bib.serie');
+  setPhoto(book && book.photoId ? { id: book.photoId, blob: null, url: photoUrl(book.photoId) } : { id:null, blob:null, url:null });
+  status(book ? '' : (last.piano||last.stanza||last.proprietario ? 'Collocazione e proprietario ripresi dall\'ultimo libro salvato.' : ''));
+  $('#ov').classList.add('on'); $('#ov').scrollTop = 0;
+}
+function closeForm(){ $('#ov').classList.remove('on'); editing = null; setPhoto({ id:null, blob:null, url:null }); }
+$('#close').onclick = closeForm;
+$('#addManual').onclick = () => openForm(null, {});
+$('#serie').addEventListener('change', () => lsSet('bib.serie', $('#serie').checked));
+
+function loadImg(file){ return new Promise((ok,ko)=>{ const u=URL.createObjectURL(file); const i=new Image(); i.onload=()=>ok(i); i.onerror=ko; i.src=u; }); }
+function scaled(img, max){ const r=Math.min(1, max/Math.max(img.naturalWidth,img.naturalHeight)); const c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*r); c.height=Math.round(img.naturalHeight*r); c.getContext('2d').drawImage(img,0,0,c.width,c.height); return c; }
+$('#photoIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const c = scaled(await loadImg(f), 1200); const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .8)); setPhoto({ id:null, blob, url: URL.createObjectURL(blob) }); }
+  catch { status('Impossibile leggere la foto.', true); }
+});
+$('#photoRm').onclick = () => setPhoto({ id:null, blob:null, url:null });
+const b64 = blob => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
+
+$('#form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const v = Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()]));
+  if (v.isbn) { const c = cleanIsbn(v.isbn); if (!c) return status('ISBN non valido: correggilo o lascialo vuoto.', true); v.isbn = c; }
+  if (!v.titolo) return status('Inserisci almeno il titolo.', true);
+  $('#save').disabled = true; status('Salvataggio…');
+  try {
+    let photoId = photo.id || '';
+    if (photo.blob) photoId = (await api('photo', { data: await b64(photo.blob), old: editing && editing.photoId || '' })).id;
+    const book = Object.assign({}, editing || {}, v, { photoId, deweyFonte: v.dewey ? (deweyFonte || 'manuale') : '' });
+    const saved = (await api('save', { book })).book;
+    const i = books.findIndex(b => b.id === saved.id); if (i >= 0) books[i] = saved; else books.push(saved);
+    lsSet('bib.last', { piano: v.piano, stanza: v.stanza, scaffale: v.scaffale, proprietario: v.proprietario });
+    const again = !editing && $('#serie').checked;
+    closeForm(); render(); toast('Libro salvato.');
+    if (again) openScanner();
+  } catch (err) { status('Salvataggio non riuscito: ' + err.message, true); }
+  finally { $('#save').disabled = false; }
+});
+$('#delete').onclick = () => {
+  const b = editing; if (!b) return;
+  ask(`Eliminare «${b.titolo || b.isbn}» dal catalogo? L'operazione non si può annullare.`, async () => {
+    try { await api('delete', { id: b.id }); books = books.filter(x => x.id !== b.id); closeForm(); render(); toast('Libro eliminato.'); }
+    catch (e) { status('Eliminazione non riuscita: ' + e.message, true); }
+  });
+};
+
+/* ---------- selezione multipla ---------- */
+function updSel(){ $('#selN').textContent = `${sel.size} ${sel.size===1?'selezionato':'selezionati'}`; }
+function setSel(on){ selMode = on; sel.clear(); document.body.classList.toggle('sel', on); updSel(); render(); }
+$('#selOn').onclick = () => setSel(true);
+$('#selOff').onclick = () => setSel(false);
+$('#selAll').onclick = () => { visible.forEach(b => sel.add(b.id)); updSel(); render(); };
+const selected = () => books.filter(b => sel.has(b.id));
+$('#selPrint').onclick = () => { const l = selected(); if (!l.length) return toast('Seleziona almeno un libro.'); openLabels(l); };
+$('#selDewey').onclick = async () => {
+  const todo = selected().filter(b => !b.dewey && b.titolo);
+  if (!todo.length) return toast('Tutti i libri selezionati hanno già la Dewey.');
+  $('#selDewey').disabled = true; let ok = 0;
+  try {
+    for (let i = 0; i < todo.length; i++) {
+      toast(`Dewey ${i+1} di ${todo.length}…`, 60000);
+      const b = todo[i]; let d = null;
+      if (b.isbn) { const m = await fetchMeta(b.isbn); if (m.dewey) d = { dewey: m.dewey, deweyDesc: '', deweyFonte: 'catalogo' }; }
+      if (!d) d = await proposeDewey(b);
+      if (!d) continue;
+      const saved = (await api('save', { book: Object.assign({}, b, d) })).book;
+      const k = books.findIndex(x => x.id === saved.id); if (k >= 0) books[k] = saved;
+      ok++;
+    }
+    toast(`Dewey assegnata a ${ok} di ${todo.length} libri. Le proposte sono segnate con «?».`, 5000);
+  } catch (e) { toast(`Interrotto dopo ${ok} libri: ${e.message}`, 5000); }
+  finally { $('#selDewey').disabled = false; render(); }
+};
+
+/* ---------- etichette ---------- */
+function authorCode(a){
+  const first = String(a || '').split(/;| e /)[0].trim(); if (!first) return '';
+  const sur = first.includes(',') ? first.split(',')[0] : first.split(/\s+/).pop();
+  return norm(sur).replace(/[^a-z]/g, '').slice(0, 3).toUpperCase();
+}
+const pdfTxt = s => String(s || '').normalize('NFC').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/[^\x20-\xff]/g, '');
+$('#lbFmt').innerHTML = FORMATI.map((f,i)=>`<option value="${i}">${esc(f.n)}</option>`).join('');
+{ const p = lsGet('bib.lab'); if (p) { $('#lbFmt').value = p.fmt ?? 0; ['lbTitle','lbOwner','lbPlace','lbBorder'].forEach(k => { if (k in p) $('#'+k).checked = p[k]; }); } }
+function labInfo(){
+  const F = FORMATI[+$('#lbFmt').value], per = F.c * F.r, st = Math.min(Math.max(1, +$('#lbStart').value || 1), per);
+  $('#lbStart').max = per;
+  const fogli = Math.ceil((st - 1 + labList.length) / per), noDw = labList.filter(b => !b.dewey).length;
+  $('#lbInfo').textContent = `${labList.length} ${labList.length===1?'etichetta':'etichette'} su ${fogli} ${fogli===1?'foglio':'fogli'}.` + (noDw ? ` ${noDw} senza Dewey: avranno «---» al posto del numero.` : '') + ' Stampa il PDF al 100% (dimensione reale), senza adattamento alla pagina.';
+}
+['#lbFmt','#lbStart'].forEach(id => $(id).addEventListener('input', labInfo));
+function openLabels(list){ labList = list; labInfo(); $('#lab').classList.add('on'); }
+$('#lbClose').onclick = () => $('#lab').classList.remove('on');
+$('#printOne').onclick = () => openLabels([Object.assign({}, editing || {}, Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()])), { deweyFonte })]);
+function buildPdf(list, F, start, o){
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  const PT = 2.835, per = F.c * F.r; let i = start - 1;
+  for (const b of list) {
+    if (i >= per) { doc.addPage(); i = 0; }
+    const x = F.l + (i % F.c) * F.px, y = F.t + Math.floor(i / F.c) * F.py, w = F.w, h = F.h, p = Math.max(1.6, h * 0.08);
+    if (o.border) { doc.setDrawColor(170); doc.setLineWidth(0.15); doc.rect(x, y, w, h); }
+    const s1 = h * 0.24, s2 = h * 0.17, s3 = Math.max(2.1, h * 0.085);
+    let yy = y + p + s1 * 0.75;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(s1 * PT); doc.text(pdfTxt(b.dewey || '---'), x + p, yy);
+    yy += s2 * 1.05; doc.setFontSize(s2 * PT);
+    doc.text(authorCode(b.autori) || pdfTxt((b.titolo || '').slice(0, 3).toUpperCase()), x + p, yy);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(s3 * PT);
+    const foot = [o.owner && b.proprietario, o.place && b.scaffale && 'Scaff. ' + b.scaffale].filter(Boolean).map(pdfTxt).join(' · ');
+    const yFoot = y + h - p;
+    if (foot) doc.text(doc.splitTextToSize(foot, w - 2 * p)[0], x + p, yFoot);
+    if (o.title && b.titolo) {
+      const max = Math.floor(((foot ? yFoot - s3 * 1.2 : yFoot) - yy) / (s3 * 1.2));
+      if (max > 0) {
+        let lines = doc.splitTextToSize(pdfTxt(b.titolo), w - 2 * p);
+        if (lines.length > max) { lines = lines.slice(0, max); lines[max - 1] = lines[max - 1].replace(/\s*\S{0,3}$/, '') + '...'; }
+        lines.forEach((ln, k) => doc.text(ln, x + p, yy + s3 * 1.2 * (k + 1)));
+      }
+    }
+    i++;
+  }
+  return doc;
+}
+$('#lbGo').onclick = async () => {
+  const F = FORMATI[+$('#lbFmt').value], start = Math.min(Math.max(1, +$('#lbStart').value || 1), F.c * F.r);
+  const o = { title: $('#lbTitle').checked, owner: $('#lbOwner').checked, place: $('#lbPlace').checked, border: $('#lbBorder').checked };
+  lsSet('bib.lab', { fmt: +$('#lbFmt').value, lbTitle: o.title, lbOwner: o.owner, lbPlace: o.place, lbBorder: o.border });
+  try {
+    buildPdf(labList, F, start, o).save(`etichette-biblioteca-${labList.length}.pdf`);
+    $('#lab').classList.remove('on');
+    const ids = labList.map(b => b.id).filter(Boolean);
+    if ($('#lbMark').checked && ids.length) { const at = Date.now(); await api('mark', { ids, at }); books.forEach(b => { if (ids.includes(b.id)) b.etichettaAt = at; }); render(); }
+    toast('PDF scaricato: aprilo e stampalo al 100%.', 5000);
+  } catch (e) { toast('Creazione del PDF non riuscita.'); }
+};
+
+/* ---------- CSV ---------- */
+$('#csv').onclick = () => {
+  const cols = ['isbn','titolo','autori','editore','anno','dewey','deweyDesc','deweyFonte','piano','stanza','scaffale','posizione','proprietario','note'];
+  const q = s => '"' + String(s ?? '').replace(/"/g,'""') + '"';
+  const txt = '﻿' + [cols.join(';')].concat(books.map(b => cols.map(c => q(b[c])).join(';'))).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' })); a.download = 'biblioteca.csv'; a.click();
+};
+
+/* ---------- collegamento e inviti ---------- */
+function openCfg(){ $('#cfgUrl').value = cfg ? cfg.u : ''; $('#cfgKey').value = cfg ? cfg.k : ''; $('#cfgMsg').textContent = ''; $('#cfg').classList.add('on'); }
+$('#cfgBtn').onclick = openCfg;
+$('#cfgClose').onclick = () => { if (cfg) $('#cfg').classList.remove('on'); };
+$('#cfgSave').onclick = async () => {
+  const u = $('#cfgUrl').value.trim(), k = $('#cfgKey').value.trim();
+  if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec/.test(u)) return $('#cfgMsg').textContent = 'L\'indirizzo deve essere quello dell\'App web e terminare con /exec.';
+  if (!k) return $('#cfgMsg').textContent = 'Inserisci la chiave.';
+  const prev = cfg; cfg = { u, k }; $('#cfgMsg').textContent = 'Verifico il collegamento…';
+  try { const j = await api('list'); lsSet('bib.cfg', cfg); books = j.books; $('#cfg').classList.remove('on'); banner(''); render(); toast('Biblioteca collegata.'); }
+  catch (e) { cfg = prev; $('#cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message; }
+};
+$('#invite').onclick = async () => {
+  if (!cfg) return openCfg();
+  const link = location.origin + location.pathname + '#setup=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
+  const text = 'Ti invito nella Biblioteca di casa. Apri il link con Chrome sul telefono, poi menu ⋮ → «Installa app»: ' + link;
+  try { if (navigator.share) { await navigator.share({ title: 'Biblioteca di casa', text }); return; } } catch { return; }
+  try { await navigator.clipboard.writeText(text); toast('Link di invito copiato: invialo a chi vuoi.', 5000); } catch { prompt('Copia questo link di invito', link); }
+};
+
+/* ---------- avvio ---------- */
+setPhoto({ id:null, blob:null, url:null });
+const m = location.hash.match(/^#setup=(.+)$/);
+if (m) { try { const c = JSON.parse(decodeURIComponent(escape(atob(m[1])))); if (c.u && c.k) lsSet('bib.cfg', c); } catch {} history.replaceState(null, '', location.pathname); }
+cfg = lsGet('bib.cfg');
+if (cfg) refresh(); else { $('#list').innerHTML = ''; $('#stats').textContent = 'Biblioteca non ancora collegata'; openCfg(); }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
