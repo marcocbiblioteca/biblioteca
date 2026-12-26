@@ -538,8 +538,30 @@ function applicaClasse(){
   chipsDewey();
 }
 function impostaDewey(num, desc, fonte){
-  $('#dewey').value = num; $('#deweyDesc').value = desc || ''; setFonte(fonte); applicaClasse();
+  $('#dewey').value = num; $('#deweyDesc').value = desc || classiMap[num] || descrizioneRiserva(num); setFonte(fonte); applicaClasse();
 }
+var DIVISIONI_DEWEY = {
+  '00':'Informatica, conoscenza e opere generali','01':'Bibliografie','02':'Biblioteconomia','03':'Enciclopedie generali','05':'Periodici generali','06':'Associazioni e musei','07':'Giornalismo ed editoria','08':'Raccolte generali','09':'Manoscritti e libri rari',
+  '10':'Filosofia','11':'Metafisica','12':'Epistemologia','13':'Parapsicologia e occultismo','14':'Scuole e sistemi filosofici','15':'Psicologia','16':'Logica','17':'Etica','18':'Filosofia antica, medievale e orientale','19':'Filosofia moderna occidentale',
+  '20':'Religione','21':'Filosofia e teoria della religione','22':'Bibbia','23':'Cristianesimo','24':'Vita e devozione cristiana','25':'Chiese locali e ordini religiosi','26':'Teologia sociale ed ecclesiologia','27':'Storia del cristianesimo','28':'Confessioni cristiane','29':'Altre religioni',
+  '30':'Scienze sociali','31':'Statistica','32':'Scienza politica','33':'Economia','34':'Diritto','35':'Pubblica amministrazione e scienze militari','36':'Problemi e servizi sociali','37':'Educazione','38':'Commercio, comunicazioni e trasporti','39':'Usi, costumi e folclore',
+  '40':'Linguaggio','41':'Linguistica','42':'Lingua inglese','43':'Lingua tedesca e lingue germaniche','44':'Lingua francese e lingue romanze','45':'Lingua italiana','46':'Lingue spagnola e portoghese','47':'Lingua latina','48':'Lingua greca','49':'Altre lingue',
+  '50':'Scienze','51':'Matematica','52':'Astronomia','53':'Fisica','54':'Chimica','55':'Scienze della Terra','56':'Paleontologia','57':'Biologia','58':'Botanica','59':'Zoologia',
+  '60':'Tecnologia','61':'Medicina e salute','62':'Ingegneria','63':'Agricoltura','64':'Economia domestica e vita familiare','65':'Gestione aziendale','66':'Ingegneria chimica','67':'Manifatture','68':'Manifatture per usi specifici','69':'Edilizia',
+  '70':'Arti','71':'Urbanistica e architettura del paesaggio','72':'Architettura','73':'Scultura','74':'Disegno e arti decorative','75':'Pittura','76':'Arti grafiche e stampe','77':'Fotografia','78':'Musica','79':'Spettacolo, sport e giochi',
+  '80':'Letteratura','81':'Letteratura americana in lingua inglese','82':'Letterature in lingua inglese','83':'Letteratura tedesca','84':'Letteratura francese','85':'Letteratura italiana','86':'Letterature spagnola e portoghese','87':'Letteratura latina','88':'Letteratura greca','89':'Altre letterature',
+  '90':'Storia','91':'Geografia e viaggi','92':'Biografie e genealogia','93':'Storia antica','94':'Storia d\'Europa','95':'Storia dell\'Asia','96':'Storia dell\'Africa','97':'Storia dell\'America settentrionale','98':'Storia dell\'America meridionale','99':'Storia di altre aree'
+};
+var SEZIONI_DEWEY = { '158':'Psicologia applicata','158.1':'Crescita personale','650.1':'Successo personale nel lavoro','809':'Storia e critica di più letterature','920':'Biografie collettive','920.71':'Biografie di uomini','920.72':'Biografie di donne' };
+/** Descrizione di riserva: sezione nota, oppure la divisione (le prime due cifre). */
+function descrizioneRiserva(d) {
+  d = String(d || '').trim();
+  if (SEZIONI_DEWEY[d]) return SEZIONI_DEWEY[d];
+  const k = Object.keys(SEZIONI_DEWEY).filter(s => d.indexOf(s) === 0).sort((a, b) => b.length - a.length)[0];
+  if (k) return SEZIONI_DEWEY[k];
+  return DIVISIONI_DEWEY[d.slice(0, 2)] || '';
+}
+
 $('#dewey').addEventListener('input', () => { $('#dewey').dataset.typed = '1'; setFonte($('#dewey').value.trim() ? 'manuale' : ''); applicaClasse(); });
 function chipsDewey(){
   const box = $('#chDewey'); if (!box) return;
@@ -587,17 +609,24 @@ async function lookup(isbn){
   try {
     const m = await fetchMeta(isbn);
     status('Cerco nel catalogo nazionale…');
-    try { const s = await api('meta', { isbn, candidato: m.dewey || '' }); ['titolo','autori','curatori','editore','anno','collana','pagine'].forEach(k => { if (!m[k] && s[k]) m[k] = s[k]; }); if (s.dewey) { m.dewey = s.dewey; m.deweyDesc = s.deweyDesc; m.deweyFonte = s.deweyFonte; } } catch {}
+    let avviso = '';
+    try {
+      const s = await api('meta', { isbn, candidato: m.dewey || '' });
+      ['titolo','autori','curatori','editore','anno','collana','pagine'].forEach(k => { if (!m[k] && s[k]) m[k] = s[k]; });
+      if (s.dewey) { m.dewey = s.dewey; m.deweyDesc = s.deweyDesc; m.deweyFonte = s.deweyFonte; if (s.corretta) avviso = ` Dewey corretta da ${s.corretta} per lingua o periodo.`; }
+      else if (m.dewey) { m.deweyFonte = 'proposta'; avviso = ' Dewey presa da Open Library e non verificata' + (s.geminiError ? ' (Gemini non disponibile: ' + s.geminiError.slice(0, 80) + ')' : '') + ': controllala.'; }
+    } catch (e) { if (m.dewey) { m.deweyFonte = 'proposta'; avviso = ' Dewey presa da Open Library e non verificata: controllala.'; } }
     if (cleanIsbn($('#isbn').value) !== isbn) return;
     let n = 0;
     for (const k of ['titolo','autori','curatori','editore','anno','collana','pagine']) if (m[k] && !$('#'+k).value.trim()) { $('#'+k).value = String(m[k]).replace(/[\u0080-\u009F]/g, ''); n++; }
-    if (m.dewey && !$('#dewey').value.trim()) impostaDewey(m.dewey, m.deweyDesc || '', m.deweyFonte || 'catalogo');
+    if (m.dewey && !$('#dewey').value.trim()) impostaDewey(m.dewey, m.deweyDesc || '', m.deweyFonte || 'proposta');
     if (!n) { status('Nessun dato trovato per questo ISBN: compila a mano, poi «Proponi Dewey».'); return; }
     if (!$('#dewey').value.trim()) {
       status('Dati trovati. Cerco una proposta Dewey…');
-      try { const d = await proposeDewey(Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()]))); if (d && !$('#dewey').value.trim()) impostaDewey(d.dewey, d.deweyDesc, 'proposta'); } catch {}
+      try { const d = await proposeDewey(Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()]))); if (d && !$('#dewey').value.trim()) impostaDewey(d.dewey, d.deweyDesc, 'proposta'); }
+      catch (e) { avviso = ' Proposta Dewey non riuscita: ' + e.message.slice(0, 90); }
     }
-    status('Dati trovati: controllali prima di salvare.');
+    status('Dati trovati: controllali prima di salvare.' + avviso);
   } finally { $('#lookup').disabled = false; }
 }
 $('#lookup').onclick = () => { const v = cleanIsbn($('#isbn').value); if (!v) return status('ISBN non valido: controlla le cifre.', true); $('#isbn').value = v; lookup(v); };
@@ -608,7 +637,14 @@ $('#classify').onclick = async () => {
   try {
     const cIsbn = cleanIsbn(b.isbn);
     if (cIsbn) { const m = await fetchMeta(cIsbn); if (m.dewey) b.candidato = m.dewey; }
-    const d = await proposeDewey(b);
+    let d;
+    try { d = await proposeDewey(b); }
+    catch (e) {
+      if (!b.candidato) throw e;
+      impostaDewey(b.candidato, '', 'proposta');
+      return status('Gemini non disponibile (' + e.message.slice(0, 80) + '). Ho messo il numero di Open Library, non verificato: controllalo.', true);
+    }
+    if (!d && b.candidato) { impostaDewey(b.candidato, '', 'proposta'); return status('Nessuna proposta da Gemini: ho messo il numero di Open Library, non verificato. Controllalo.'); }
     if (!d) return status('Nessuna classificazione affidabile: inseriscila a mano.');
     impostaDewey(d.dewey, d.deweyDesc || '', d.deweyFonte);
     status(d.corretta ? `Dewey proposta: ${d.dewey} (corretto da ${d.corretta} per lingua o periodo). Verificala prima di salvare.` : 'Dewey proposta: verificala prima di salvare.');
