@@ -432,17 +432,21 @@ async function proposeDewey(b){
 }
 function setFonte(f){
   deweyFonte = f || '';
-  $('#dwSrc').textContent = { catalogo: 'Fonte: catalogo bibliotecario (Open Library).', proposta: 'Proposta automatica (Gemini): da verificare.', manuale: 'Inserita a mano.' }[deweyFonte] || '';
+  $('#dwSrc').textContent = { catalogo: 'Fonte: catalogo bibliotecario.', proposta: 'Proposta automatica: da verificare.', manuale: 'Inserita a mano.' }[deweyFonte] || '';
 }
 $('#dewey').addEventListener('input', () => setFonte($('#dewey').value.trim() ? 'manuale' : ''));
 async function lookup(isbn){
   status('Cerco i dati del libro…'); $('#lookup').disabled = true;
   try {
     const m = await fetchMeta(isbn);
+    if (!m.titolo || !m.dewey) {
+      status('Cerco nel catalogo SBN e sul web…');
+      try { const s = await api('meta', { isbn }); ['titolo','autori','editore','anno'].forEach(k => { if (!m[k] && s[k]) m[k] = s[k]; }); if (!m.dewey && s.dewey) { m.dewey = s.dewey; m.deweyDesc = s.deweyDesc; m.deweyFonte = s.deweyFonte; } } catch {}
+    }
     if (cleanIsbn($('#isbn').value) !== isbn) return;
     let n = 0;
     for (const k of ['titolo','autori','editore','anno']) if (m[k] && !$('#'+k).value.trim()) { $('#'+k).value = m[k]; n++; }
-    if (m.dewey && !$('#dewey').value.trim()) { $('#dewey').value = m.dewey; setFonte('catalogo'); }
+    if (m.dewey && !$('#dewey').value.trim()) { $('#dewey').value = m.dewey; if (m.deweyDesc) $('#deweyDesc').value = m.deweyDesc; setFonte(m.deweyFonte || 'catalogo'); }
     if (!n) { status('Nessun dato trovato per questo ISBN: compila a mano, poi «Proponi Dewey».'); return; }
     if (!$('#dewey').value.trim()) {
       status('Dati trovati. Cerco una proposta Dewey…');
