@@ -93,6 +93,12 @@ legend{font-weight:600;padding:0 6px;color:var(--main2)}
 #status.err{color:var(--err)}
 .photo{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:center}
 #prev{width:110px;height:146px;object-fit:cover;border-radius:8px;background:var(--line)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px;scrollbar-width:none}
+.chips:empty{display:none}
+.chip{flex:none;min-height:34px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:14px;font-weight:500;white-space:nowrap}
+.chip.on{background:var(--main);border-color:var(--main);color:#fff}
+.chip b{font-weight:700;margin-inline-end:6px}
+input[readonly]{opacity:.8}
 .del{background:transparent;color:var(--err);border:1px solid currentColor}
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:11}
 .bar .row{max-width:640px;margin:0 auto;justify-content:space-between}
@@ -204,23 +210,25 @@ legend{font-weight:600;padding:0 6px;color:var(--main2)}
       <div class="g">
         <label class="f">Numero Dewey<input id="dewey" inputmode="decimal" placeholder="es. 853.914" autocomplete="off"></label>
         <div class="f" style="align-self:end"><button type="button" class="ghost" id="classify">Proponi Dewey</button></div>
+        <div class="chips" id="chDewey" style="grid-column:1/-1"></div>
         <label class="f w">Descrizione della classe<input id="deweyDesc" placeholder="es. Narrativa italiana, 1945-1999"></label>
       </div>
+      <p class="small" id="dwNota"></p>
       <p class="small" id="dwSrc"></p>
       <button type="button" class="ghost" id="dwOk" style="margin-top:8px;display:none">Confermo questa Dewey</button>
     </fieldset>
     <fieldset>
       <legend>Dove si trova</legend>
       <div class="g g3">
-        <label class="f">Piano<input id="piano" list="dlPiano" autocomplete="off"></label>
-        <label class="f">Stanza<input id="stanza" list="dlStanza" autocomplete="off"></label>
-        <label class="f">Scaffale<input id="scaffale" list="dlScaffale" autocomplete="off"></label>
+        <label class="f">Piano<input id="piano" autocomplete="off"></label>
+        <label class="f">Stanza<input id="stanza" autocomplete="off"></label>
+        <label class="f">Scaffale<input id="scaffale" autocomplete="off"></label>
         <label class="f w">Posizione sullo scaffale<input id="posizione" placeholder="es. ripiano 3, seconda fila"></label>
       </div>
     </fieldset>
     <fieldset>
       <legend>Di chi è</legend>
-      <label class="f">Appartiene a<input id="proprietario" list="dlOwner" autocomplete="off"></label>
+      <label class="f">Appartiene a<input id="proprietario" autocomplete="off"></label>
     </fieldset>
     <fieldset>
       <legend>Foto del volume</legend>
@@ -294,11 +302,11 @@ legend{font-weight:600;padding:0 6px;color:var(--main2)}
   <h2 id="moveT">Sposta i libri selezionati</h2>
   <p class="small" style="margin:0 0 10px">Compila solo i campi da cambiare: quelli vuoti restano come sono.</p>
   <div class="g">
-    <label class="f">Piano<input id="mvPiano" list="dlPiano" autocomplete="off"></label>
-    <label class="f">Stanza<input id="mvStanza" list="dlStanza" autocomplete="off"></label>
-    <label class="f">Scaffale<input id="mvScaffale" list="dlScaffale" autocomplete="off"></label>
+    <label class="f">Piano<input id="mvPiano" autocomplete="off"></label>
+    <label class="f">Stanza<input id="mvStanza" autocomplete="off"></label>
+    <label class="f">Scaffale<input id="mvScaffale" autocomplete="off"></label>
     <label class="f">Posizione<input id="mvPosizione" autocomplete="off"></label>
-    <label class="f w">Appartiene a<input id="mvProprietario" list="dlOwner" autocomplete="off"></label>
+    <label class="f w">Appartiene a<input id="mvProprietario" autocomplete="off"></label>
   </div>
   <p class="small" id="mvInfo"></p>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ghost" id="mvNo" type="button">Annulla</button><button class="pri" id="mvGo" type="button">Sposta</button></div>
@@ -327,6 +335,7 @@ const FORMATI = [
   { n:'52,5 × 29,7 mm · 40 per foglio (4×10)', c:4, r:10, w:52.5, h:29.7, l:0, t:0, px:52.5, py:29.7 },
   { n:'38,1 × 21,2 mm · 65 per foglio (5×13)', c:5, r:13, w:38.1, h:21.2, l:4.65, t:10.7, px:40.64, py:21.2 }
 ];
+let classiMap = {};
 let cfg = null, books = [], editing = null, deweyFonte = '', photo = { id:null, blob:null, url:null };
 let selMode = false, sel = new Set(), visible = [], labList = [], scanner = null, busyScan = false;
 
@@ -369,7 +378,7 @@ function prossimaFoto(){
   }
 }
 const fotoObs = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { fotoObs.unobserve(e.target); caricaFoto(e.target); } }), { rootMargin: '300px' }) : null;
-const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 /* ---------- archivio (Apps Script) ---------- */
 async function api(op, data){
@@ -384,7 +393,7 @@ async function api(op, data){
 }
 async function refresh(quiet){
   if (!cfg) return;
-  try { const j = await api('list'); books = j.books; mergeCoda(); banner(''); render(); }
+  try { const j = await api('list'); books = j.books; classiMap = {}; (j.classi || []).forEach(c => classiMap[c.dewey] = c.desc); mergeCoda(); banner(''); render(); }
   catch (e) { if (!quiet) banner('Archivio non raggiungibile: ' + e.message + '. Controlla connessione e collegamento.'); }
 }
 setInterval(() => { if (document.visibilityState === 'visible' && !$('#ov').classList.contains('on')) refresh(true); }, 30000);
@@ -515,7 +524,64 @@ function setFonte(f){
   $('#dwOk').style.display = deweyFonte === 'proposta' ? '' : 'none';
 }
 $('#dwOk').onclick = () => { setFonte('manuale'); status('Dewey confermata: tocca «Salva libro».'); };
-$('#dewey').addEventListener('input', () => setFonte($('#dewey').value.trim() ? 'manuale' : ''));
+/* Dewey: un numero, una sola descrizione (elenco Classi) */
+function applicaClasse(){
+  const d = $('#dewey').value.trim().replace(',', '.');
+  const nota = $('#dwNota');
+  if (d && classiMap[d] !== undefined && classiMap[d] !== '') {
+    $('#deweyDesc').value = classiMap[d]; $('#deweyDesc').readOnly = true;
+    nota.textContent = 'Classe già usata in casa: la descrizione è quella dell\'elenco Classi.';
+  } else {
+    $('#deweyDesc').readOnly = false;
+    nota.textContent = d ? 'Classe nuova: la descrizione che scrivi diventerà quella ufficiale per questo numero.' : '';
+  }
+  chipsDewey();
+}
+function impostaDewey(num, desc, fonte){
+  $('#dewey').value = num; $('#deweyDesc').value = desc || ''; setFonte(fonte); applicaClasse();
+}
+$('#dewey').addEventListener('input', () => { $('#dewey').dataset.typed = '1'; setFonte($('#dewey').value.trim() ? 'manuale' : ''); applicaClasse(); });
+function chipsDewey(){
+  const box = $('#chDewey'); if (!box) return;
+  const q = $('#dewey').dataset.typed === '1' ? norm($('#dewey').value.trim()) : '';
+  const cur = $('#dewey').value.trim();
+  const uso = {}; books.forEach(b => { if (b.dewey) uso[b.dewey] = (uso[b.dewey] || 0) + 1; });
+  let l = Object.keys(classiMap).filter(d => !q || norm(d + ' ' + classiMap[d]).includes(q));
+  l.sort((a, b) => (uso[b] || 0) - (uso[a] || 0) || parseFloat(a) - parseFloat(b));
+  box.innerHTML = l.slice(0, 15).map(d => `<button type="button" class="chip${d === cur ? ' on' : ''}" data-d="${esc(d)}"><b>${esc(d)}</b>${esc(classiMap[d])}</button>`).join('');
+}
+$('#chDewey').addEventListener('click', e => { const c = e.target.closest('[data-d]'); if (!c) return; impostaDewey(c.dataset.d, classiMap[c.dataset.d], 'manuale'); });
+
+/* pulsantini con i valori già usati: piano, stanza, scaffale, proprietario */
+const CAMPI_CHIP = { piano: [], stanza: ['piano'], scaffale: ['piano','stanza'], proprietario: [] };
+function chipsCampo(campo, input, box, ctx){
+  const q = input.dataset.typed === '1' ? norm(input.value.trim()) : '';
+  const cur = input.value.trim();
+  const freq = {};
+  books.forEach(b => {
+    const v = (b[campo] || '').trim(); if (!v) return;
+    if (ctx && CAMPI_CHIP[campo].some(k => ctx[k] && (b[k] || '').trim() !== ctx[k])) return;
+    freq[v] = (freq[v] || 0) + 1;
+  });
+  let l = Object.keys(freq).filter(v => !q || norm(v).includes(q));
+  l.sort((a, b) => freq[b] - freq[a] || a.localeCompare(b, 'it'));
+  box.innerHTML = l.slice(0, 15).map(v => `<button type="button" class="chip${v === cur ? ' on' : ''}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+}
+function preparaChips(prefisso){
+  const ids = prefisso ? { piano:'mvPiano', stanza:'mvStanza', scaffale:'mvScaffale', proprietario:'mvProprietario' } : { piano:'piano', stanza:'stanza', scaffale:'scaffale', proprietario:'proprietario' };
+  const ctx = () => prefisso ? null : { piano: $('#piano').value.trim(), stanza: $('#stanza').value.trim() };
+  const tutti = () => Object.entries(ids).forEach(([campo, id]) => chipsCampo(campo, $('#'+id), $('#ch_'+id), ctx()));
+  Object.entries(ids).forEach(([campo, id]) => {
+    const input = $('#'+id), lab = input.closest('label');
+    const box = document.createElement('div'); box.className = 'chips'; box.id = 'ch_' + id;
+    lab.insertAdjacentElement('afterend', box);
+    box.style.gridColumn = '1/-1';
+    input.addEventListener('input', () => { input.dataset.typed = '1'; tutti(); });
+    box.addEventListener('click', e => { const c = e.target.closest('[data-v]'); if (!c) return; input.value = c.dataset.v; input.dataset.typed = ''; tutti(); });
+  });
+  return tutti;
+}
+const chipsScheda = preparaChips(false), chipsSposta = preparaChips(true);
 async function lookup(isbn){
   status('Cerco i dati del libro…'); $('#lookup').disabled = true;
   try {
@@ -525,11 +591,11 @@ async function lookup(isbn){
     if (cleanIsbn($('#isbn').value) !== isbn) return;
     let n = 0;
     for (const k of ['titolo','autori','curatori','editore','anno','collana','pagine']) if (m[k] && !$('#'+k).value.trim()) { $('#'+k).value = m[k]; n++; }
-    if (m.dewey && !$('#dewey').value.trim()) { $('#dewey').value = m.dewey; if (m.deweyDesc) $('#deweyDesc').value = m.deweyDesc; setFonte(m.deweyFonte || 'catalogo'); }
+    if (m.dewey && !$('#dewey').value.trim()) impostaDewey(m.dewey, m.deweyDesc || '', m.deweyFonte || 'catalogo');
     if (!n) { status('Nessun dato trovato per questo ISBN: compila a mano, poi «Proponi Dewey».'); return; }
     if (!$('#dewey').value.trim()) {
       status('Dati trovati. Cerco una proposta Dewey…');
-      try { const d = await proposeDewey(Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()]))); if (d && !$('#dewey').value.trim()) { $('#dewey').value = d.dewey; $('#deweyDesc').value = d.deweyDesc; setFonte('proposta'); } } catch {}
+      try { const d = await proposeDewey(Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()]))); if (d && !$('#dewey').value.trim()) impostaDewey(d.dewey, d.deweyDesc, 'proposta'); } catch {}
     }
     status('Dati trovati: controllali prima di salvare.');
   } finally { $('#lookup').disabled = false; }
@@ -545,7 +611,7 @@ $('#classify').onclick = async () => {
     if (cIsbn) { const m = await fetchMeta(cIsbn); if (m.dewey) d = { dewey: m.dewey, deweyDesc: '', deweyFonte: 'catalogo' }; }
     if (!d) d = await proposeDewey(b);
     if (!d) return status('Nessuna classificazione affidabile: inseriscila a mano.');
-    $('#dewey').value = d.dewey; if (d.deweyDesc) $('#deweyDesc').value = d.deweyDesc; setFonte(d.deweyFonte);
+    impostaDewey(d.dewey, d.deweyDesc || '', d.deweyFonte);
     status(d.deweyFonte === 'catalogo' ? 'Dewey trovata in un catalogo bibliotecario.' : 'Dewey proposta: verificala prima di salvare.');
   } catch (e) { status('Proposta non riuscita: ' + e.message, true); }
   finally { $('#classify').disabled = false; }
@@ -601,7 +667,7 @@ $('#list').addEventListener('click', e => {
 function setPhoto(p){
   if (photo.url && photo.blob) URL.revokeObjectURL(photo.url);
   photo = p;
-  $('#prev').src = p.url || 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+  $('#prev').src = p.url || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   $('#photoRm').style.display = p.url ? '' : 'none';
   $('#photoBtn').textContent = p.url ? 'Rifai foto' : 'Scatta foto';
 }
@@ -611,6 +677,8 @@ function openForm(book, preset){
   const src = book || Object.assign({ piano:last.piano, stanza:last.stanza, scaffale:last.scaffale, proprietario:last.proprietario }, preset);
   FIELDS.forEach(k => $('#'+k).value = src[k] || '');
   setFonte(src.dewey ? (src.deweyFonte || 'manuale') : '');
+  ['dewey','piano','stanza','scaffale','proprietario'].forEach(k => $('#'+k).dataset.typed = '');
+  applicaClasse(); chipsScheda();
   $('#fTitle').textContent = book ? 'Scheda libro' : 'Nuovo libro';
   $('#chi').textContent = book && book.catalogatore ? 'Ultima modifica: ' + book.catalogatore + (book.updatedAt ? ' · ' + new Date(book.updatedAt).toLocaleDateString('it-IT') : '') + (book._coda ? ' · in attesa di invio' : '') : (book && book._coda ? 'In attesa di invio' : '');
   $('#delete').style.display = book ? '' : 'none';
@@ -680,7 +748,7 @@ async function salvaLibro(book, blob, oldPhoto, forza){
     } else status('Salvataggio non riuscito: ' + err.message, true);
   } finally { $('#save').disabled = false; }
 }
-function aggiorna(b){ const i = books.findIndex(x => x.id === b.id); if (i >= 0) books[i] = b; else books.push(b); }
+function aggiorna(b){ const i = books.findIndex(x => x.id === b.id); if (i >= 0) books[i] = b; else books.push(b); if (b.dewey && !classiMap[b.dewey] && b.deweyDesc) classiMap[b.dewey] = b.deweyDesc; }
 
 /* ---------- coda per il salvataggio senza rete ---------- */
 const DB_CODA = 'bib-coda';
@@ -773,7 +841,8 @@ $('#selDewey').onclick = async () => {
 const MV = { mvPiano:'piano', mvStanza:'stanza', mvScaffale:'scaffale', mvPosizione:'posizione', mvProprietario:'proprietario' };
 $('#selMove').onclick = () => {
   if (!sel.size) return toast('Seleziona almeno un libro.');
-  Object.keys(MV).forEach(k => $('#'+k).value = '');
+  Object.keys(MV).forEach(k => { $('#'+k).value = ''; $('#'+k).dataset.typed = ''; });
+  chipsSposta();
   $('#mvInfo').textContent = `${sel.size} ${sel.size === 1 ? 'libro selezionato' : 'libri selezionati'}.`;
   $('#moveDlg').classList.add('on');
 };
@@ -823,7 +892,7 @@ async function leggiFrontespizio(f, dalloScanner){
     if (r.error) return status('Lettura non riuscita: ' + r.error, true);
     let n = 0;
     ['titolo','autori','curatori','editore','anno','collana','pagine'].forEach(k => { if (r[k] && !$('#'+k).value.trim()) { $('#'+k).value = r[k]; n++; } });
-    if (r.dewey && !$('#dewey').value.trim()) { $('#dewey').value = r.dewey; setFonte('catalogo'); }
+    if (r.dewey && !$('#dewey').value.trim()) impostaDewey(r.dewey, r.deweyDesc || '', 'catalogo');
     if (!n) return status('Non sono riuscito a leggere i dati: riprova con più luce e il frontespizio dritto, oppure compila a mano.', true);
     status(r.sbn ? 'Dati letti dal frontespizio e completati dal catalogo nazionale: controllali.' : 'Dati letti dal frontespizio: controllali. Nel catalogo nazionale non ho trovato la stessa edizione.');
     if (!$('#dewey').value.trim() && $('#titolo').value.trim()) $('#classify').click();
@@ -910,7 +979,7 @@ $('#cfgSave').onclick = async () => {
   if (!k) return $('#cfgMsg').textContent = 'Inserisci la chiave.';
   if ($('#cfgNome').value.trim()) lsSet('bib.nome', $('#cfgNome').value.trim());
   const prev = cfg; cfg = { u, k }; $('#cfgMsg').textContent = 'Verifico il collegamento…';
-  try { const j = await api('list'); lsSet('bib.cfg', cfg); books = j.books; $('#cfg').classList.remove('on'); banner(''); render(); toast('Biblioteca collegata.'); }
+  try { const j = await api('list'); lsSet('bib.cfg', cfg); books = j.books; classiMap = {}; (j.classi || []).forEach(c => classiMap[c.dewey] = c.desc); $('#cfg').classList.remove('on'); banner(''); render(); toast('Biblioteca collegata.'); }
   catch (e) { cfg = prev; $('#cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message; }
 };
 $('#invite').onclick = async () => {
