@@ -516,7 +516,7 @@ async function fetchMeta(isbn){
 async function proposeDewey(b){
   const j = await api('dewey', { book: b });
   if (j.error && !j.dewey) throw new Error(j.error);
-  return j.dewey ? { dewey: j.dewey, deweyDesc: j.deweyDesc || '', deweyFonte: 'proposta' } : null;
+  return j.dewey ? { dewey: j.dewey, deweyDesc: j.deweyDesc || '', deweyFonte: j.deweyFonte || 'proposta', corretta: j.corretta || '' } : null;
 }
 function setFonte(f){
   deweyFonte = f || '';
@@ -587,10 +587,10 @@ async function lookup(isbn){
   try {
     const m = await fetchMeta(isbn);
     status('Cerco nel catalogo nazionale…');
-    try { const s = await api('meta', { isbn }); ['titolo','autori','curatori','editore','anno','collana','pagine'].forEach(k => { if (!m[k] && s[k]) m[k] = s[k]; }); if (!m.dewey && s.dewey) { m.dewey = s.dewey; m.deweyDesc = s.deweyDesc; m.deweyFonte = s.deweyFonte; } } catch {}
+    try { const s = await api('meta', { isbn, candidato: m.dewey || '' }); ['titolo','autori','curatori','editore','anno','collana','pagine'].forEach(k => { if (!m[k] && s[k]) m[k] = s[k]; }); if (s.dewey) { m.dewey = s.dewey; m.deweyDesc = s.deweyDesc; m.deweyFonte = s.deweyFonte; } } catch {}
     if (cleanIsbn($('#isbn').value) !== isbn) return;
     let n = 0;
-    for (const k of ['titolo','autori','curatori','editore','anno','collana','pagine']) if (m[k] && !$('#'+k).value.trim()) { $('#'+k).value = m[k]; n++; }
+    for (const k of ['titolo','autori','curatori','editore','anno','collana','pagine']) if (m[k] && !$('#'+k).value.trim()) { $('#'+k).value = String(m[k]).replace(/[\u0080-\u009F]/g, ''); n++; }
     if (m.dewey && !$('#dewey').value.trim()) impostaDewey(m.dewey, m.deweyDesc || '', m.deweyFonte || 'catalogo');
     if (!n) { status('Nessun dato trovato per questo ISBN: compila a mano, poi «Proponi Dewey».'); return; }
     if (!$('#dewey').value.trim()) {
@@ -606,13 +606,12 @@ $('#classify').onclick = async () => {
   if (!b.titolo) return status('Serve almeno il titolo.', true);
   $('#classify').disabled = true; status('Cerco la classificazione Dewey…');
   try {
-    let d = null;
     const cIsbn = cleanIsbn(b.isbn);
-    if (cIsbn) { const m = await fetchMeta(cIsbn); if (m.dewey) d = { dewey: m.dewey, deweyDesc: '', deweyFonte: 'catalogo' }; }
-    if (!d) d = await proposeDewey(b);
+    if (cIsbn) { const m = await fetchMeta(cIsbn); if (m.dewey) b.candidato = m.dewey; }
+    const d = await proposeDewey(b);
     if (!d) return status('Nessuna classificazione affidabile: inseriscila a mano.');
     impostaDewey(d.dewey, d.deweyDesc || '', d.deweyFonte);
-    status(d.deweyFonte === 'catalogo' ? 'Dewey trovata in un catalogo bibliotecario.' : 'Dewey proposta: verificala prima di salvare.');
+    status(d.corretta ? `Dewey proposta: ${d.dewey} (corretto da ${d.corretta} per lingua o periodo). Verificala prima di salvare.` : 'Dewey proposta: verificala prima di salvare.');
   } catch (e) { status('Proposta non riuscita: ' + e.message, true); }
   finally { $('#classify').disabled = false; }
 };
@@ -705,7 +704,7 @@ const b64 = blob => new Promise(ok => { const r = new FileReader(); r.onload = (
 
 $('#form').addEventListener('submit', async e => {
   e.preventDefault();
-  const v = Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()]));
+  const v = Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.replace(/[\u0080-\u009F]/g, '').trim()]));
   if (v.isbn) { const c = cleanIsbn(v.isbn); if (!c) return status('ISBN non valido: correggilo o lascialo vuoto.', true); v.isbn = c; }
   if (!v.titolo) return status('Inserisci almeno il titolo.', true);
   const nome = await chiediNome();
@@ -825,8 +824,9 @@ $('#selDewey').onclick = async () => {
     for (let i = 0; i < todo.length; i++) {
       toast(`Dewey ${i+1} di ${todo.length}…`, 60000);
       const b = todo[i]; let d = null;
-      if (b.isbn) { const m = await fetchMeta(b.isbn); if (m.dewey) d = { dewey: m.dewey, deweyDesc: '', deweyFonte: 'catalogo' }; }
-      if (!d) d = await proposeDewey(b);
+      const bb = Object.assign({}, b);
+      if (b.isbn) { const m = await fetchMeta(b.isbn); if (m.dewey) bb.candidato = m.dewey; }
+      d = await proposeDewey(bb);
       if (!d) continue;
       const saved = (await api('save', { book: Object.assign({}, b, d) })).book;
       const k = books.findIndex(x => x.id === saved.id); if (k >= 0) books[k] = saved;
