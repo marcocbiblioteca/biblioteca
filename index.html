@@ -293,7 +293,37 @@ function ask(msg, yes, no){ $('#confMsg').textContent=msg; $('#conf').classList.
 const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 function lsGet(k){ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch{ return null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} }
-const photoUrl = id => 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w600';
+/* foto: consegnate dallo script, conservate nella cache del telefono */
+const fotoMem = {};
+async function fotoUrl(id){
+  if (fotoMem[id]) return fotoMem[id];
+  const key = location.pathname + '__foto/' + encodeURIComponent(id);
+  let blob = null, cache = null;
+  try { cache = await caches.open('bib-foto'); const r = await cache.match(key); if (r) blob = await r.blob(); } catch {}
+  if (!blob) {
+    const j = await api('img', { id });
+    const bin = atob(j.data), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    blob = new Blob([u8], { type: 'image/jpeg' });
+    try { if (cache) await cache.put(key, new Response(blob)); } catch {}
+  }
+  return fotoMem[id] = URL.createObjectURL(blob);
+}
+let fotoCoda = [], fotoAttive = 0;
+function caricaFoto(img){
+  const id = img.dataset.ph; if (!id) return;
+  if (fotoMem[id]) { img.src = fotoMem[id]; return; }
+  fotoCoda.push(img); prossimaFoto();
+}
+function prossimaFoto(){
+  while (fotoAttive < 3 && fotoCoda.length) {
+    const img = fotoCoda.shift(); if (!img.isConnected) continue;
+    fotoAttive++;
+    fotoUrl(img.dataset.ph).then(u => { if (img.isConnected) img.src = u; }).catch(() => { img.alt = 'foto non disponibile'; })
+      .finally(() => { fotoAttive--; prossimaFoto(); });
+  }
+}
+const fotoObs = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { fotoObs.unobserve(e.target); caricaFoto(e.target); } }), { rootMargin: '300px' }) : null;
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 
 /* ---------- archivio (Apps Script) ---------- */
 async function api(op, data){
@@ -505,10 +535,11 @@ function render(){
   if (!list.length) { $('#list').innerHTML = `<p class="empty">Nessun libro corrisponde alla ricerca.</p>`; return; }
   $('#list').innerHTML = list.map(b => `<button class="book${selMode && sel.has(b.id) ? ' on' : ''}" type="button" data-id="${esc(b.id)}">
     ${selMode ? `<span class="chk" aria-hidden="true">${sel.has(b.id) ? '✓' : ''}</span>` : ''}
-    ${b.photoId ? `<img src="${esc(photoUrl(b.photoId))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ph">senza foto</span>`}
+    ${b.photoId ? `<img src="${b.photoId && fotoMem[b.photoId] ? fotoMem[b.photoId] : BLANK}" data-ph="${esc(b.photoId)}" alt="">` : `<span class="ph">senza foto</span>`}
     <span><h2>${esc(b.titolo || 'Senza titolo')}</h2><span class="au">${esc(b.autori || '')}${b.anno ? ' · ' + esc(b.anno) : ''}</span>
     <span class="tags">${b.dewey ? `<span class="tag dw${b.deweyFonte==='proposta' ? ' prop' : ''}">${esc(b.dewey)}${b.deweyFonte==='proposta' ? ' ?' : ''}</span>` : ''}${where(b) ? `<span class="tag">${esc(where(b))}</span>` : ''}${b.proprietario ? `<span class="tag own">${esc(b.proprietario)}</span>` : ''}</span></span>
   </button>`).join('');
+  document.querySelectorAll('#list img[data-ph]').forEach(img => { if (fotoMem[img.dataset.ph]) return; fotoObs ? fotoObs.observe(img) : caricaFoto(img); });
 }
 $('#list').addEventListener('click', e => {
   const c = e.target.closest('.book'); if (!c) return;
@@ -534,7 +565,8 @@ function openForm(book, preset){
   $('#fTitle').textContent = book ? 'Scheda libro' : 'Nuovo libro';
   $('#delete').style.display = book ? '' : 'none';
   $('#serie').checked = !book && !!lsGet('bib.serie');
-  setPhoto(book && book.photoId ? { id: book.photoId, blob: null, url: photoUrl(book.photoId) } : { id:null, blob:null, url:null });
+  setPhoto(book && book.photoId ? { id: book.photoId, blob: null, url: fotoMem[book.photoId] || BLANK } : { id:null, blob:null, url:null });
+  if (book && book.photoId && !fotoMem[book.photoId]) fotoUrl(book.photoId).then(u => { if (photo.id === book.photoId) { photo.url = u; $('#prev').src = u; } }).catch(() => {});
   status(book ? '' : (last.piano||last.stanza||last.proprietario ? 'Collocazione e proprietario ripresi dall\'ultimo libro salvato.' : ''));
   $('#ov').classList.add('on'); $('#ov').scrollTop = 0;
 }
@@ -562,6 +594,7 @@ $('#form').addEventListener('submit', async e => {
   try {
     let photoId = photo.id || '';
     if (photo.blob) photoId = (await api('photo', { data: await b64(photo.blob), old: editing && editing.photoId || '' })).id;
+    if (photo.blob && photoId) { fotoMem[photoId] = URL.createObjectURL(photo.blob); try { const c = await caches.open('bib-foto'); await c.put(location.pathname + '__foto/' + encodeURIComponent(photoId), new Response(photo.blob)); } catch {} }
     const book = Object.assign({}, editing || {}, v, { photoId, deweyFonte: v.dewey ? (deweyFonte || 'manuale') : '' });
     const saved = (await api('save', { book })).book;
     const i = books.findIndex(b => b.id === saved.id); if (i >= 0) books[i] = saved; else books.push(saved);
