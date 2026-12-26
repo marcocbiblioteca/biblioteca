@@ -329,18 +329,43 @@ function cleanIsbn(raw){
 }
 
 /* ---------- scanner a fotocamera ---------- */
+const SCAN_CFG = { fps: 12, qrbox: (w, h) => ({ width: Math.max(150, Math.floor(Math.min(w * 0.85, 380))), height: Math.max(80, Math.floor(Math.min(h * 0.3, 170))) }), disableFlip: true };
+function camErr(e){
+  const s = String(e && (e.name || '') + ' ' + (e.message || e) || '');
+  if (/NotAllowed|Permission|denied/i.test(s)) return 'Permesso fotocamera negato. Tocca l\'icona a sinistra dell\'indirizzo → Autorizzazioni → Fotocamera → Consenti, poi riprova.';
+  if (/NotReadable|in use|Could not start|TrackStart/i.test(s)) return 'La fotocamera è occupata da un\'altra app: chiudi le altre app che la usano e riprova.';
+  if (/NotFound|no camera|Requested device not found/i.test(s)) return 'Nessuna fotocamera trovata.';
+  if (/secure|https/i.test(s)) return 'La fotocamera funziona solo da un indirizzo https.';
+  return 'Fotocamera non avviata (' + s.slice(0, 120) + ').';
+}
 async function openScanner(){
   $('#scan').classList.add('on'); $('#scanMsg').textContent = 'Avvio della fotocamera…'; busyScan = false;
-  try {
-    scanner = scanner || new Html5Qrcode('reader', { formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13], experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
-    await scanner.start({ facingMode: 'environment' },
-      { fps: 12, qrbox: (w, h) => ({ width: Math.floor(Math.min(w * 0.85, 380)), height: Math.floor(Math.min(h * 0.3, 170)) }), disableFlip: true },
-      onCode, () => {});
-    $('#scanMsg').textContent = 'Tieni il libro fermo a 15–20 cm.';
-    try { const caps = scanner.getRunningTrackCapabilities(); $('#torch').style.display = caps && caps.torch ? '' : 'none'; } catch {}
-  } catch (e) {
-    $('#scanMsg').textContent = 'Fotocamera non disponibile (' + (e && e.name === 'NotAllowedError' ? 'permesso negato: abilitalo nelle impostazioni del sito' : 'errore di avvio') + '). Usa «Da foto» o «Scrivi ISBN».';
+  await stopScanner();
+  try { if (scanner) scanner.clear(); } catch {}
+  $('#reader').innerHTML = '';
+  scanner = new Html5Qrcode('reader', { formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13], experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+  let err = null;
+  try { await scanner.start({ facingMode: 'environment' }, SCAN_CFG, onCode, () => {}); }
+  catch (e) {
+    err = e;
+    if (!/NotAllowed|Permission|denied/i.test(String(e && (e.name || '') + (e.message || e)))) {
+      try {
+        const cams = await Html5Qrcode.getCameras();
+        if (cams && cams.length) {
+          const back = cams.filter(c => /back|rear|posterior|environment|retro/i.test(c.label));
+          const cam = (back.length ? back[back.length - 1] : cams[cams.length - 1]).id;
+          try { scanner.clear(); } catch {}
+          $('#reader').innerHTML = '';
+          scanner = new Html5Qrcode('reader', { formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13], experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+          await scanner.start(cam, SCAN_CFG, onCode, () => {});
+          err = null;
+        }
+      } catch (e2) { err = e2; }
+    }
   }
+  if (err) { $('#scanMsg').textContent = camErr(err) + ' In alternativa usa «Da foto» o «Scrivi ISBN».'; return; }
+  $('#scanMsg').textContent = 'Tieni il libro fermo a 15–20 cm.';
+  try { const caps = scanner.getRunningTrackCapabilities(); $('#torch').style.display = caps && caps.torch ? '' : 'none'; } catch {}
 }
 async function stopScanner(){ try { if (scanner && scanner.isScanning) await scanner.stop(); } catch {} }
 async function closeScanner(){ await stopScanner(); $('#scan').classList.remove('on'); }
