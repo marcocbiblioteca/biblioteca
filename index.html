@@ -117,6 +117,9 @@ input[readonly]{opacity:.8}
 .cropris span{font-size:14px;color:#cdb9bf;margin-inline-end:auto}
 .cropris button{min-width:48px;font-size:20px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:none;z-index:30;max-width:calc(100% - 32px)}
+.tag.riv{background:#e3efff;color:#1d4f91}
+label.riv-sw{display:flex;align-items:center;gap:.5em;font-weight:600;grid-column:1/-1}
+label.riv-sw input{width:1.3em;height:1.3em}
 .tag.scu{background:#fff3d6;color:#7a5200}
 label.scuola{display:flex;align-items:center;gap:.5em;margin-top:.6em;font-weight:600}
 label.scuola input{width:1.3em;height:1.3em}
@@ -140,6 +143,7 @@ label.scuola input{width:1.3em;height:1.3em}
         <option value="proposta">Dewey da verificare</option>
         <option value="noetic">Da etichettare</option>
         <option value="scuola">Manuali scolastici</option>
+        <option value="rivista">Riviste</option>
       </select>
       <select id="fSort" aria-label="Ordina">
         <option value="titolo">Ordina: titolo</option>
@@ -202,18 +206,24 @@ label.scuola input{width:1.3em;height:1.3em}
     <fieldset>
       <legend>Dati bibliografici</legend>
       <div class="g">
-        <label class="f">ISBN<input id="isbn" inputmode="numeric" autocomplete="off"></label>
-        <div class="f" style="align-self:end"><button type="button" class="ghost" id="lookup">Cerca dati</button></div>
-        <label class="f w">Titolo<input id="titolo"></label>
+        <label class="riv-sw w"><input type="checkbox" id="isRiv"> Fascicolo di rivista</label>
+        <label class="f solo-libro">ISBN<input id="isbn" inputmode="numeric" autocomplete="off"></label>
+        <div class="f solo-libro" style="align-self:end"><button type="button" class="ghost" id="lookup">Cerca dati</button></div>
+        <label class="f solo-riv">ISSN<input id="issn" autocomplete="off" placeholder="es. 1124-9048"></label>
+        <div class="f solo-riv" style="align-self:end"><button type="button" class="ghost" id="lookupIssn">Cerca testata</button></div>
+        <label class="f w solo-riv">Testata<input id="testataIn" autocomplete="off" placeholder="nome della rivista"></label>
+        <label class="f solo-riv">Numero<input id="numero" autocomplete="off" placeholder="es. 3"></label>
+        <label class="f solo-riv">Uscita<input id="uscita" autocomplete="off" placeholder="es. marzo 2024"></label>
+        <label class="f w"><span id="titLab">Titolo</span><input id="titolo"></label>
         <label class="f w">Autori<input id="autori" placeholder="Nome Cognome; Nome Cognome"></label>
         <label class="f w">Curatori, traduttori<input id="curatori" placeholder="es. a cura di …; traduzione di …"></label>
         <label class="f">Editore<input id="editore"></label>
         <label class="f">Anno<input id="anno" inputmode="numeric"></label>
-        <label class="f">Collana<input id="collana"></label>
+        <label class="f solo-libro">Collana<input id="collana"></label>
         <label class="f">Pagine<input id="pagine" inputmode="numeric"></label>
       </div>
       <div class="row" style="margin-top:10px">
-        <label class="btn ghost" for="frontIn">Leggi da foto: frontespizio, ISBN, indice, quarta di copertina</label>
+        <label class="btn ghost" for="frontIn" id="frontLab">Leggi da foto: frontespizio, ISBN, indice, quarta di copertina</label>
         <input class="vh" id="frontIn" type="file" accept="image/*" capture="environment">
       </div>
     </fieldset>
@@ -311,6 +321,13 @@ label.scuola input{width:1.3em;height:1.3em}
   <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="pri" id="nomeOk" type="button">Conferma</button></div>
 </div></div>
 
+<!-- codice 977: rivista o libro allegato -->
+<div class="ov2" id="rivDlg" role="dialog" aria-modal="true" aria-labelledby="rivT"><div class="box">
+  <h2 id="rivT">Rivista o libro allegato?</h2>
+  <p>Questo codice a barre (977…) è quello dei periodici. Lo usano sia le riviste sia i libri venduti in edicola con un giornale.</p>
+  <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="ghost" id="rivLibro" type="button">Libro allegato</button><button class="pri" id="rivSi" type="button">Rivista</button></div>
+</div></div>
+
 <!-- spostamento in blocco -->
 <div class="ov2" id="moveDlg" role="dialog" aria-modal="true" aria-labelledby="moveT"><div class="box">
   <h2 id="moveT">Sposta i libri selezionati</h2>
@@ -354,7 +371,7 @@ label.scuola input{width:1.3em;height:1.3em}
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const FIELDS = ['isbn','titolo','autori','curatori','editore','anno','collana','pagine','dewey','deweyDesc','piano','stanza','scaffale','posizione','proprietario','note'];
+const FIELDS = ['isbn','issn','numero','uscita','titolo','autori','curatori','editore','anno','collana','pagine','dewey','deweyDesc','piano','stanza','scaffale','posizione','proprietario','note'];
 const CLASSI = ['Informatica e opere generali','Filosofia e psicologia','Religione','Scienze sociali','Linguaggio','Scienze naturali e matematica','Tecnologia','Arti e tempo libero','Letteratura','Storia e geografia'];
 const FORMATI = [
   { n:'70 × 37 mm · 24 per foglio (3×8)', c:3, r:8, w:70, h:37, l:0, t:0.5, px:70, py:37 },
@@ -490,8 +507,14 @@ async function onCode(text){
     const t = String(text || '').replace(/\D/g, '');
     if (/^977\d{10}$/.test(t)) {
       busyScan = true; await closeScanner();
-      openForm(null, { note: 'Edizione venduta con periodico (codice a barre ' + t + ').' });
-      status('Edizione da edicola: il codice a barre non è un ISBN. Con «Leggi da foto» fotografa, una alla volta: il frontespizio, la pagina dei dati editoriali (con l\'ISBN, se c\'è) e l\'indice, che riporterò nelle note.');
+      try { navigator.vibrate && navigator.vibrate(80); } catch {}
+      $('#rivDlg').classList.add('on');
+      $('#rivLibro').onclick = () => {
+        $('#rivDlg').classList.remove('on');
+        openForm(null, { note: 'Edizione venduta con periodico (codice a barre ' + t + ').' });
+        status('Edizione da edicola: il codice a barre non è un ISBN. Con «Leggi da foto» fotografa, una alla volta: il frontespizio, la pagina dei dati editoriali (con l\'ISBN, se c\'è) e l\'indice, che riporterò nelle note.');
+      };
+      $('#rivSi').onclick = () => { $('#rivDlg').classList.remove('on'); const issn = issnDaEan(t); openForm(null, { tipo: 'rivista', issn }); cercaRivista(issn); };
       return;
     }
     $('#scanMsg').textContent = 'Questo codice a barre non è l\'ISBN (succede per esempio con i Meridiani). Cerca «ISBN» sul retro del frontespizio: tocca «Scrivi ISBN», oppure «Leggi da foto» e fotografa quella pagina.';
@@ -510,11 +533,67 @@ $('#scanManual').onclick = async () => { await closeScanner(); openForm(null, {}
 $('#scanFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   await stopScanner(); $('#scanMsg').textContent = 'Leggo la foto…';
-  let isbn = null;
-  try { const r = new Html5Qrcode('fileReader', { formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13], experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false }); isbn = cleanIsbn(await r.scanFile(f, false)); } catch {}
+  let isbn = null, grezzo = '';
+  try { const r = new Html5Qrcode('fileReader', { formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13], experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false }); grezzo = await r.scanFile(f, false); isbn = cleanIsbn(grezzo); } catch {}
+  if (!isbn && /^977\d{10}$/.test(String(grezzo).replace(/\D/g, ''))) { busyScan = false; return onCode(grezzo); }
   if (isbn) { $('#scan').classList.remove('on'); gotIsbn(isbn); }
   else { $('#scanMsg').textContent = 'Nessun ISBN nella foto. Riprova più da vicino o scrivilo.'; openScanner(); }
 });
+/* ---------- riviste ---------- */
+function issnDaEan(ean){
+  const d = String(ean).slice(3, 10);
+  let s = 0; for (let i = 0; i < 7; i++) s += (+d[i]) * (8 - i);
+  const c = (11 - s % 11) % 11;
+  return d.slice(0, 4) + '-' + d.slice(4) + (c === 10 ? 'X' : String(c));
+}
+function pulisciIssn(x){ const s = String(x || '').toUpperCase().replace(/[^0-9X]/g, ''); return s.length === 8 ? s.slice(0, 4) + '-' + s.slice(4) : ''; }
+function issnValido(x){ const s = String(x || '').replace('-', ''); if (!/^\d{7}[\dX]$/.test(s)) return false; let t = 0; for (let i = 0; i < 7; i++) t += (+s[i]) * (8 - i); const c = (11 - t % 11) % 11; return s[7] === (c === 10 ? 'X' : String(c)); }
+let tipoScheda = '';
+function setTipo(t){
+  tipoScheda = t === 'rivista' ? 'rivista' : '';
+  const r = !!tipoScheda;
+  $('#isRiv').checked = r;
+  document.querySelectorAll('#form .solo-riv').forEach(x => x.style.display = r ? '' : 'none');
+  document.querySelectorAll('#form .solo-libro').forEach(x => x.style.display = r ? 'none' : '');
+  $('#titLab').textContent = r ? 'Titolo del numero (se c\'è)' : 'Titolo';
+  $('#frontLab').textContent = r ? 'Leggi da foto: copertina o sommario della rivista' : 'Leggi da foto: frontespizio, ISBN, indice, quarta di copertina';
+  if (r) { $('#testataIn').value = $('#collana').value; $('#scolastico').checked = false; $('#scolastico').closest('label').style.display = 'none'; $('#scNota').textContent = ''; }
+  else { $('#scolastico').closest('label').style.display = ''; }
+}
+$('#isRiv').addEventListener('change', () => setTipo($('#isRiv').checked ? 'rivista' : ''));
+$('#testataIn').addEventListener('input', () => { $('#collana').value = $('#testataIn').value; });
+function ultimoFascicolo(issn, testata){
+  const n = norm(testata || '').trim();
+  return books.filter(b => b.tipo === 'rivista' && ((issn && b.issn === issn) || (n && norm(b.collana) === n)))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+}
+async function cercaRivista(issn){
+  issn = pulisciIssn(issn);
+  if (!issn) return status('ISSN non valido: controlla le cifre.', true);
+  $('#issn').value = issn;
+  const avvisoIssn = issnValido(issn) ? '' : ' Attenzione: la cifra di controllo dell\'ISSN non torna, controllalo.';
+  const prec = ultimoFascicolo(issn);
+  if (prec) {
+    $('#collana').value = $('#testataIn').value = prec.collana || '';
+    if (!$('#editore').value.trim()) $('#editore').value = prec.editore || '';
+    ['piano','stanza','scaffale','proprietario'].forEach(k => { if (prec[k]) $('#'+k).value = prec[k]; });
+    if (prec.dewey) impostaDewey(prec.dewey, prec.deweyDesc, prec.deweyFonte || 'manuale');
+    chipsScheda();
+    return status(`Testata già in catalogo: dati e collocazione ripresi dall'ultimo fascicolo di «${prec.collana}». Ora fotografa la copertina con «Leggi da foto» per numero e data.` + avvisoIssn);
+  }
+  status('Cerco la testata…'); $('#lookupIssn').disabled = true;
+  try {
+    const r = await api('issn', { issn });
+    if (pulisciIssn($('#issn').value) !== issn) return;
+    if (r.testata && !$('#testataIn').value.trim()) $('#collana').value = $('#testataIn').value = r.testata;
+    if (r.editore && !$('#editore').value.trim()) $('#editore').value = r.editore;
+    if (r.dewey && !$('#dewey').value.trim()) impostaDewey(r.dewey, r.deweyDesc || '', r.deweyFonte || 'proposta');
+    if (!r.testata) return status('Testata non trovata per questo ISSN' + (r.geminiError ? ' (Gemini: ' + r.geminiError.slice(0, 80) + ')' : '') + '. Fotografa la copertina con «Leggi da foto», oppure scrivi tu la testata.' + avvisoIssn, true);
+    status(`Testata trovata${r.fonte === 'catalogo' ? ' nel catalogo nazionale' : ''}: controllala. Ora fotografa la copertina con «Leggi da foto» per numero e data.` + avvisoIssn);
+  } catch (e) { status('Ricerca non riuscita (' + e.message + '). Fotografa la copertina con «Leggi da foto», oppure compila a mano.', true); }
+  finally { $('#lookupIssn').disabled = false; }
+}
+$('#lookupIssn').onclick = () => cercaRivista($('#issn').value);
 function gotIsbn(isbn){
   const dup = books.find(b => b.isbn === isbn);
   if (dup) {
@@ -573,8 +652,9 @@ function impostaScuola(esito, motivo, fonte){
 $('#scolastico').addEventListener('change', () => { $('#scolastico').dataset.toccato = '1'; $('#scNota').textContent = ''; });
 async function proposeDewey(b){
   b.scolastico = $('#scolastico').checked ? 'sì' : '';
+  b.tipo = tipoScheda; if (tipoScheda) b.collana = $('#testataIn').value.trim();
   const j = await api('dewey', { book: b });
-  if (j.scolastico) impostaScuola(j.scolastico, 'confermato da Gemini', 'gemini');
+  if (j.scolastico && !tipoScheda) impostaScuola(j.scolastico, 'confermato da Gemini', 'gemini');
   if (j.error && !j.dewey) throw new Error(j.error);
   return j.dewey ? { dewey: j.dewey, deweyDesc: j.deweyDesc || '', deweyFonte: j.deweyFonte || 'proposta', corretta: j.corretta || '', sicurezza: j.sicurezza || '' } : null;
 }
@@ -727,7 +807,7 @@ $('#lookup').onclick = () => { const v = cleanIsbn($('#isbn').value); if (!v) re
 $('#classify').onclick = async () => {
   const b = Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()]));
   if (editing) b.id = editing.id;
-  if (!b.titolo) return status('Serve almeno il titolo.', true);
+  if (!b.titolo && !(tipoScheda && $('#testataIn').value.trim())) return status(tipoScheda ? 'Serve almeno la testata.' : 'Serve almeno il titolo.', true);
   $('#classify').disabled = true; status('Cerco la classificazione Dewey…');
   try {
     const cIsbn = cleanIsbn(b.isbn);
@@ -769,8 +849,8 @@ function render(){
   const q = norm($('#q').value).trim(), o=$('#fOwner').value, f=$('#fFloor').value, r=$('#fRoom').value, s=$('#fSort').value, c=$('#fClass').value, st=$('#fStato').value;
   const list = books.filter(b =>
     (!o || b.proprietario===o) && (!f || b.piano===f) && (!r || b.stanza===r) && (!c || (b.dewey||'')[0]===c) &&
-    (!st || (st==='nodewey' && !b.dewey) || (st==='proposta' && b.dewey && b.deweyFonte==='proposta') || (st==='noetic' && !b.etichettaAt) || (st==='scuola' && b.scolastico==='sì')) &&
-    (!q || norm([b.titolo,b.autori,b.isbn,b.editore,b.dewey,b.deweyDesc].join(' ')).includes(q)));
+    (!st || (st==='nodewey' && !b.dewey) || (st==='proposta' && b.dewey && b.deweyFonte==='proposta') || (st==='noetic' && !b.etichettaAt) || (st==='scuola' && b.scolastico==='sì') || (st==='rivista' && b.tipo==='rivista')) &&
+    (!q || norm([b.titolo,b.autori,b.isbn,b.editore,b.dewey,b.deweyDesc,b.collana,b.issn,b.numero,b.uscita].join(' ')).includes(q)));
   const key = { titolo:b=>norm(b.titolo), autori:b=>norm(b.autori), luogo:b=>norm([b.piano,b.stanza,b.scaffale,b.posizione].join('|')) }[s];
   list.sort(s==='recenti' ? (a,b)=>(b.createdAt||0)-(a.createdAt||0)
     : s==='dewey' ? (a,b)=>(deweyNum(a)-deweyNum(b)) || norm(a.autori).localeCompare(norm(b.autori),'it')
@@ -783,8 +863,8 @@ function render(){
   $('#list').innerHTML = list.map(b => `<button class="book${selMode && sel.has(b.id) ? ' on' : ''}" type="button" data-id="${esc(b.id)}">
     ${selMode ? `<span class="chk" aria-hidden="true">${sel.has(b.id) ? '✓' : ''}</span>` : ''}
     ${b._coda && fotoMem['coda:' + b.id] ? `<img src="${fotoMem['coda:' + b.id]}" alt="">` : b.photoId ? `<img src="${b.photoId && fotoMem[b.photoId] ? fotoMem[b.photoId] : BLANK}" data-ph="${esc(b.photoId)}" alt="">` : `<span class="ph">senza foto</span>`}
-    <span><h2>${esc(b.titolo || 'Senza titolo')}</h2><span class="au">${esc(b.autori || '')}${b.anno ? ' · ' + esc(b.anno) : ''}</span>
-    <span class="tags">${b.dewey ? `<span class="tag dw${b.deweyFonte==='proposta' ? ' prop' : ''}">${esc(b.dewey)}${b.deweyFonte==='proposta' ? ' ?' : ''}</span>` : ''}${where(b) ? `<span class="tag">${esc(where(b))}</span>` : ''}${b.scolastico==='sì' ? `<span class="tag scu">Scuola</span>` : ''}${b.proprietario ? `<span class="tag own">${esc(b.proprietario)}</span>` : ''}${b._coda ? `<span class="tag">in attesa di invio</span>` : ''}</span></span>
+    ${b.tipo==='rivista' ? `<span><h2>${esc(b.collana || b.titolo || 'Rivista')}</h2><span class="au">${esc([b.numero && 'n. ' + b.numero, b.uscita || b.anno, b.titolo && b.titolo !== b.collana ? b.titolo : ''].filter(Boolean).join(' · '))}</span>` : `<span><h2>${esc(b.titolo || 'Senza titolo')}</h2><span class="au">${esc(b.autori || '')}${b.anno ? ' · ' + esc(b.anno) : ''}</span>`}
+    <span class="tags">${b.dewey ? `<span class="tag dw${b.deweyFonte==='proposta' ? ' prop' : ''}">${esc(b.dewey)}${b.deweyFonte==='proposta' ? ' ?' : ''}</span>` : ''}${where(b) ? `<span class="tag">${esc(where(b))}</span>` : ''}${b.scolastico==='sì' ? `<span class="tag scu">Scuola</span>` : ''}${b.tipo==='rivista' ? `<span class="tag riv">Rivista</span>` : ''}${b.proprietario ? `<span class="tag own">${esc(b.proprietario)}</span>` : ''}${b._coda ? `<span class="tag">in attesa di invio</span>` : ''}</span></span>
   </button>`).join('');
   document.querySelectorAll('#list img[data-ph]').forEach(img => { if (fotoMem[img.dataset.ph]) return; fotoObs ? fotoObs.observe(img) : caricaFoto(img); });
 }
@@ -809,10 +889,12 @@ function openForm(book, preset){
   const src = book || Object.assign({ piano:last.piano, stanza:last.stanza, scaffale:last.scaffale, proprietario:last.proprietario }, preset);
   FIELDS.forEach(k => $('#'+k).value = src[k] || '');
   setFonte(src.dewey ? (src.deweyFonte || 'manuale') : '');
+  setTipo(src.tipo);
   $('#scolastico').checked = src.scolastico === 'sì'; $('#scolastico').dataset.toccato = book ? '1' : ''; $('#scNota').textContent = '';
   ['dewey','piano','stanza','scaffale','proprietario'].forEach(k => $('#'+k).dataset.typed = '');
   $('#deweyDesc').dataset.scritta = ''; delete $('#dwNota').dataset.auto; clearTimeout(descTimer); descRichiesta++;
   candSbn = [];
+  setTipo(src.tipo);
   applicaClasse(); chipsScheda();
   $('#fTitle').textContent = book ? 'Scheda libro' : 'Nuovo libro';
   $('#chi').textContent = book && book.catalogatore ? 'Ultima modifica: ' + book.catalogatore + (book.updatedAt ? ' · ' + new Date(book.updatedAt).toLocaleDateString('it-IT') : '') + (book._coda ? ' · in attesa di invio' : '') : (book && book._coda ? 'In attesa di invio' : '');
@@ -1055,13 +1137,28 @@ $('#form').addEventListener('submit', async e => {
   e.preventDefault();
   const v = Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.replace(/[\u0080-\u009F]/g, '').trim()]));
   if (v.isbn) { const c = cleanIsbn(v.isbn); if (!c) return status('ISBN non valido: correggilo o lascialo vuoto.', true); v.isbn = c; }
-  if (!v.titolo) return status('Inserisci almeno il titolo.', true);
+  if (tipoScheda === 'rivista') {
+    v.isbn = ''; v.collana = $('#testataIn').value.trim();
+    if (v.issn) { const c = pulisciIssn(v.issn); if (!c) return status('ISSN non valido: correggilo o lascialo vuoto.', true); v.issn = c; }
+    if (!v.collana) return status('Inserisci almeno il nome della testata.', true);
+    if (!v.anno) { const a = v.uscita.match(/(1[89]\d\d|20\d\d)/); if (a) v.anno = a[1]; }
+  } else { v.issn = ''; v.numero = ''; v.uscita = ''; if (!v.titolo) return status('Inserisci almeno il titolo.', true); }
+  if (tipoScheda === 'rivista' && !$('#form').dataset.forza) {
+    const dup = books.find(b => b.tipo === 'rivista' && (!editing || b.id !== editing.id) && v.numero && b.numero === v.numero &&
+      ((v.issn && b.issn === v.issn) || norm(b.collana) === norm(v.collana)) && (!v.anno || !b.anno || b.anno === v.anno));
+    if (dup) {
+      ask(`Il numero ${v.numero}${v.anno ? ' del ' + v.anno : ''} di «${v.collana}» è già in catalogo${dup.proprietario ? ' (di ' + dup.proprietario + ')' : ''}. Salvarlo come altra copia?`,
+        () => { $('#form').dataset.forza = '1'; $('#form').requestSubmit(); }, () => { closeForm(); openForm(dup); });
+      return;
+    }
+  }
+  delete $('#form').dataset.forza;
   const nome = await chiediNome();
   const now = Date.now();
   const book = Object.assign({}, editing || {}, v, {
     id: editing ? editing.id : newId(), createdAt: editing ? (editing.createdAt || now) : now,
     photoId: photo.id || '', deweyFonte: v.dewey ? (deweyFonte || 'manuale') : '', catalogatore: nome,
-    scolastico: $('#scolastico').checked ? 'sì' : ''
+    scolastico: tipoScheda ? '' : ($('#scolastico').checked ? 'sì' : ''), tipo: tipoScheda
   });
   delete book._coda;
   await salvaLibro(book, photo.blob, editing && editing.photoId || '', false);
@@ -1241,6 +1338,28 @@ async function leggiFrontespizio(f, dalloScanner){
     const r = await api('frontespizio', { data: await b64(blob) });
     if (r.error) return status('Lettura non riuscita: ' + r.error, true);
     let n = 0;
+    if (r.rivista || tipoScheda === 'rivista') {
+      if (!tipoScheda) setTipo('rivista');
+      let k = 0;
+      const metti = (id, val) => { if (val && !$('#'+id).value.trim()) { $('#'+id).value = val; k++; } };
+      if (r.testata && !$('#testataIn').value.trim()) { $('#collana').value = $('#testataIn').value = r.testata; k++; }
+      metti('numero', r.numero); metti('uscita', r.uscita); metti('anno', r.anno || ((r.uscita || '').match(/(1[89]\d\d|20\d\d)/) || [])[1]);
+      metti('titolo', r.titoloNumero); metti('editore', r.editore);
+      if (r.issn && !$('#issn').value.trim()) { $('#issn').value = pulisciIssn(r.issn); k++; }
+      if (r.contenuti && r.contenuti.length) {
+        const nota = $('#note').value.trim(), nuovi = r.contenuti.filter(x => !nota.includes(x));
+        if (nuovi.length) { $('#note').value = /sommario:/i.test(nota) ? nota.replace(/\.\s*$/, '') + '; ' + nuovi.join('; ') + '.' : (nota ? nota + '\n' : '') + 'Sommario: ' + nuovi.join('; ') + '.'; k++; }
+      }
+      if (!k) return status('Non sono riuscito a leggere numero e data: riprova con più luce, oppure scrivili a mano.', true);
+      const prec = ultimoFascicolo(pulisciIssn($('#issn').value), $('#testataIn').value);
+      if (prec && !$('#dewey').value.trim()) {
+        if (prec.dewey) impostaDewey(prec.dewey, prec.deweyDesc, prec.deweyFonte || 'manuale');
+        ['piano','stanza','scaffale','proprietario'].forEach(x => { if (prec[x]) $('#'+x).value = prec[x]; }); chipsScheda();
+      }
+      status('Copertina letta: controlla testata, numero e uscita.' + (r.contenuti && r.contenuti.length ? ' Il sommario è nelle note.' : ''));
+      if (!$('#dewey').value.trim() && $('#testataIn').value.trim()) $('#classify').click();
+      return;
+    }
     if (r.deweyCandidati && r.deweyCandidati.length) candSbn = r.deweyCandidati;
     const isbnLetto = cleanIsbn(r.isbn);
     if (isbnLetto && !cleanIsbn($('#isbn').value)) { $('#isbn').value = isbnLetto; n++; }
@@ -1298,7 +1417,7 @@ function labInfo(){
 ['#lbFmt','#lbStart'].forEach(id => $(id).addEventListener('input', labInfo));
 function openLabels(list){ labList = list; labInfo(); $('#lab').classList.add('on'); }
 $('#lbClose').onclick = () => $('#lab').classList.remove('on');
-$('#printOne').onclick = () => openLabels([Object.assign({}, editing || {}, Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()])), { deweyFonte, scolastico: $('#scolastico').checked ? 'sì' : '' })]);
+$('#printOne').onclick = () => openLabels([Object.assign({}, editing || {}, Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()])), { deweyFonte, scolastico: $('#scolastico').checked ? 'sì' : '', tipo: tipoScheda, collana: tipoScheda ? $('#testataIn').value.trim() : $('#collana').value.trim() })]);
 function buildPdf(list, F, start, o){
   const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
   const PT = 2.835, per = F.c * F.r; let i = start - 1;
@@ -1308,15 +1427,25 @@ function buildPdf(list, F, start, o){
     if (o.border) { doc.setDrawColor(170); doc.setLineWidth(0.15); doc.rect(x, y, w, h); }
     const s1 = h * 0.24, s2 = h * 0.17, s3 = Math.max(2.1, h * 0.085);
     let yy = y + p + s1 * 0.75;
+    if (b.tipo === 'rivista') {
+      doc.setFont('helvetica', 'bold');
+      let fs = s1; doc.setFontSize(fs * PT);
+      const testata = pdfTxt(String(b.collana || b.titolo || 'Rivista').split(/\s*[:.]\s+/)[0]);
+      while (fs > s2 * 0.8 && doc.getTextWidth(testata) > w - 2 * p) { fs *= 0.9; doc.setFontSize(fs * PT); }
+      doc.text(doc.splitTextToSize(testata, w - 2 * p)[0], x + p, yy);
+      yy += s2 * 1.05; doc.setFontSize(s2 * PT);
+      doc.text(pdfTxt([b.anno, b.numero && 'n. ' + b.numero].filter(Boolean).join(' - ') || b.uscita || ''), x + p, yy);
+    } else {
     doc.setFont('helvetica', 'bold'); doc.setFontSize(s1 * PT); doc.text(pdfTxt(b.dewey || '---'), x + p, yy);
     if (b.scolastico === 'sì') doc.text('S', x + w - p, yy, { align: 'right' });
     yy += s2 * 1.05; doc.setFontSize(s2 * PT);
     doc.text(authorCode(b.autori) || pdfTxt((b.titolo || '').slice(0, 3).toUpperCase()), x + p, yy);
+    }
     doc.setFont('helvetica', 'normal'); doc.setFontSize(s3 * PT);
     const foot = [o.owner && b.proprietario, o.place && b.scaffale && 'Scaff. ' + b.scaffale].filter(Boolean).map(pdfTxt).join(' · ');
     const yFoot = y + h - p;
     if (foot) doc.text(doc.splitTextToSize(foot, w - 2 * p)[0], x + p, yFoot);
-    if (o.title && b.titolo) {
+    if (o.title && b.titolo && !(b.tipo === 'rivista' && b.titolo === b.collana)) {
       const max = Math.floor(((foot ? yFoot - s3 * 1.2 : yFoot) - yy) / (s3 * 1.2));
       if (max > 0) {
         let lines = doc.splitTextToSize(pdfTxt(b.titolo), w - 2 * p);
@@ -1343,7 +1472,7 @@ $('#lbGo').onclick = async () => {
 
 /* ---------- CSV ---------- */
 $('#csv').onclick = () => {
-  const cols = ['isbn','titolo','autori','curatori','editore','anno','collana','pagine','dewey','deweyDesc','deweyFonte','piano','stanza','scaffale','posizione','proprietario','note','catalogatore','scolastico'];
+  const cols = ['isbn','titolo','autori','curatori','editore','anno','collana','pagine','dewey','deweyDesc','deweyFonte','piano','stanza','scaffale','posizione','proprietario','note','catalogatore','scolastico','tipo','issn','numero','uscita'];
   const q = s => '"' + String(s ?? '').replace(/"/g,'""') + '"';
   const txt = '﻿' + [cols.join(';')].concat(books.map(b => cols.map(c => q(b[c])).join(';'))).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' })); a.download = 'biblioteca.csv'; a.click();
