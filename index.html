@@ -117,6 +117,9 @@ input[readonly]{opacity:.8}
 .cropris span{font-size:14px;color:#cdb9bf;margin-inline-end:auto}
 .cropris button{min-width:48px;font-size:20px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:none;z-index:30;max-width:calc(100% - 32px)}
+.tag.scu{background:#fff3d6;color:#7a5200}
+label.scuola{display:flex;align-items:center;gap:.5em;margin-top:.6em;font-weight:600}
+label.scuola input{width:1.3em;height:1.3em}
 </style>
 </head>
 <body>
@@ -136,6 +139,7 @@ input[readonly]{opacity:.8}
         <option value="nodewey">Senza Dewey</option>
         <option value="proposta">Dewey da verificare</option>
         <option value="noetic">Da etichettare</option>
+        <option value="scuola">Manuali scolastici</option>
       </select>
       <select id="fSort" aria-label="Ordina">
         <option value="titolo">Ordina: titolo</option>
@@ -222,6 +226,8 @@ input[readonly]{opacity:.8}
         <label class="f w">Descrizione della classe<input id="deweyDesc" placeholder="es. Narrativa italiana, 1945-1999"></label>
       </div>
       <p class="small" id="dwNota"></p>
+      <label class="scuola"><input type="checkbox" id="scolastico"> Manuale scolastico</label>
+      <p class="small" id="scNota"></p>
       <p class="small" id="dwSrc"></p>
       <button type="button" class="ghost" id="dwOk" style="margin-top:8px;display:none">Confermo questa Dewey</button>
     </fieldset>
@@ -544,8 +550,31 @@ async function fetchMeta(isbn){
   } catch {}
   return o;
 }
+/* ---------- Manuali scolastici: indizi da editore, titolo e collana ---------- */
+const EDITORI_SCOLASTICI = /mondadori education|mondadori scuola|dea scuola|de ?agostini scuola|petrini|principato|atlas|il capitello|lattes|juvenilia|markes|edisco|clitt|archimede edizioni|ghisetti|calderini|tramontana|minerva italica|signorelli|bulgarini|giunti (tvp|scuola)|rizzoli education|simone per la scuola|garzanti scuola|einaudi scuola|sansoni per la scuola|le monnier scuola|paravia|palumbo|sei scuola|loescher scuola|zanichelli scuola|pearson italia|lang edizioni|elmedi|raffaello scuola|ardea|cedam scuola|il melangolo scuola|hoepli scuola|poseidonia|cetem|fabbri scuola/i;
+const EDITORI_MISTI = /zanichelli|loescher|pearson|\bsei\b|societ. editrice internazionale|la nuova italia|hoepli|le monnier/i;
+const TITOLI_SCOLASTICI = /per (il|i) (licei?|bienni?o|triennio|trienni)|per (la|le) scuol[ae]|scuola (secondaria|media|primaria|superiore)|per gli istituti|istituti (tecnici|professionali)|\bbiennio\b|\btriennio\b|espansione (on ?line|web)|libro digitale|e-?book (incluso|scaricabile)|con (e-?book|cd-?rom|dvd)|libro misto|\bcorso di\b|eserciziario|quaderno operativo|edizione (verde|blu|rossa|azzurra|gialla|arancione)|\bvol(ume)?\.? ?[1-5]\b.*\b(per|scuola|liceo)|primo biennio|secondo biennio|quinto anno|\bclasse (prima|seconda|terza|quarta|quinta)\b|guida per l'insegnante|\bper (lo|gli) student/i;
+/** Stesse regole dello script. Restituisce { esito: 'sì' | 'forse' | '', motivi: [...] } */
+function indiziScolastico(b) {
+  b = b || {};
+  var motivi = [], ed = String(b.editore || ''), testo = [b.titolo, b.collana].map(function (x) { return String(x || ''); }).join(' · ');
+  var t = testo.match(TITOLI_SCOLASTICI); if (t) motivi.push('«' + t[0] + '» nel titolo o nella collana');
+  var e = ed.match(EDITORI_SCOLASTICI); if (e) motivi.push('editore scolastico (' + e[0] + ')');
+  var m = !e && ed.match(EDITORI_MISTI); if (m) motivi.push('editore con un settore scolastico (' + m[0] + ')');
+  return { esito: (t || e) ? 'sì' : (m ? 'forse' : ''), motivi: motivi };
+}
+function impostaScuola(esito, motivo, fonte){
+  const cb = $('#scolastico');
+  if (cb.dataset.toccato === '1') return;
+  if (esito === 'sì') { cb.checked = true; $('#scNota').textContent = 'Riconosciuto come manuale scolastico' + (motivo ? ': ' + motivo : '') + '. Se non lo è, togli la spunta.'; }
+  else if (esito === 'no' && fonte === 'gemini') { cb.checked = false; $('#scNota').textContent = ''; }
+  else if (esito === 'forse' && !cb.checked) $('#scNota').textContent = 'Forse è un manuale scolastico (' + motivo + '): se lo è, metti la spunta.';
+}
+$('#scolastico').addEventListener('change', () => { $('#scolastico').dataset.toccato = '1'; $('#scNota').textContent = ''; });
 async function proposeDewey(b){
+  b.scolastico = $('#scolastico').checked ? 'sì' : '';
   const j = await api('dewey', { book: b });
+  if (j.scolastico) impostaScuola(j.scolastico, 'confermato da Gemini', 'gemini');
   if (j.error && !j.dewey) throw new Error(j.error);
   return j.dewey ? { dewey: j.dewey, deweyDesc: j.deweyDesc || '', deweyFonte: j.deweyFonte || 'proposta', corretta: j.corretta || '', sicurezza: j.sicurezza || '' } : null;
 }
@@ -672,14 +701,16 @@ async function lookup(isbn){
   try {
     const m = await fetchMeta(isbn);
     status('Cerco nel catalogo nazionale…');
-    let avviso = '';
+    let avviso = ''; let serverOk = false;
     try {
       const s = await api('meta', { isbn, candidato: m.dewey || '' });
       ['titolo','autori','curatori','editore','anno','collana','pagine'].forEach(k => { if (!m[k] && s[k]) m[k] = s[k]; });
+      serverOk = true; if (s.scolastico) impostaScuola(s.scolastico, s.scolasticoMotivo || '', 'server');
       if (s.dewey) { m.dewey = s.dewey; m.deweyDesc = s.deweyDesc; m.deweyFonte = s.deweyFonte; if (s.corretta) avviso = ` Dewey ${s.dewey} proposta al posto di ${s.corretta}: verificala.`; if (s.deweyNota) avviso = ' ' + s.deweyNota + (s.geminiError ? ' (Gemini: ' + s.geminiError.slice(0, 80) + ')' : '') + ' Controllala.'; }
       else if (m.dewey) { m.deweyFonte = 'proposta'; avviso = ' Dewey presa da Open Library e non verificata' + (s.geminiError ? ' (Gemini non disponibile: ' + s.geminiError.slice(0, 80) + ')' : '') + ': controllala.'; }
     } catch (e) { if (m.dewey) { m.deweyFonte = 'proposta'; avviso = ' Dewey presa da Open Library e non verificata: controllala.'; } }
     if (cleanIsbn($('#isbn').value) !== isbn) return;
+    if (!serverOk) { const ind = indiziScolastico(m); if (ind.esito) impostaScuola(ind.esito, ind.motivi.join('; '), 'locale'); }
     let n = 0;
     for (const k of ['titolo','autori','curatori','editore','anno','collana','pagine']) if (m[k] && !$('#'+k).value.trim()) { $('#'+k).value = String(m[k]).replace(/[\u0080-\u009F]/g, ''); n++; }
     if (m.dewey && !$('#dewey').value.trim()) impostaDewey(m.dewey, m.deweyDesc || '', m.deweyFonte || 'proposta');
@@ -738,7 +769,7 @@ function render(){
   const q = norm($('#q').value).trim(), o=$('#fOwner').value, f=$('#fFloor').value, r=$('#fRoom').value, s=$('#fSort').value, c=$('#fClass').value, st=$('#fStato').value;
   const list = books.filter(b =>
     (!o || b.proprietario===o) && (!f || b.piano===f) && (!r || b.stanza===r) && (!c || (b.dewey||'')[0]===c) &&
-    (!st || (st==='nodewey' && !b.dewey) || (st==='proposta' && b.dewey && b.deweyFonte==='proposta') || (st==='noetic' && !b.etichettaAt)) &&
+    (!st || (st==='nodewey' && !b.dewey) || (st==='proposta' && b.dewey && b.deweyFonte==='proposta') || (st==='noetic' && !b.etichettaAt) || (st==='scuola' && b.scolastico==='sì')) &&
     (!q || norm([b.titolo,b.autori,b.isbn,b.editore,b.dewey,b.deweyDesc].join(' ')).includes(q)));
   const key = { titolo:b=>norm(b.titolo), autori:b=>norm(b.autori), luogo:b=>norm([b.piano,b.stanza,b.scaffale,b.posizione].join('|')) }[s];
   list.sort(s==='recenti' ? (a,b)=>(b.createdAt||0)-(a.createdAt||0)
@@ -753,7 +784,7 @@ function render(){
     ${selMode ? `<span class="chk" aria-hidden="true">${sel.has(b.id) ? '✓' : ''}</span>` : ''}
     ${b._coda && fotoMem['coda:' + b.id] ? `<img src="${fotoMem['coda:' + b.id]}" alt="">` : b.photoId ? `<img src="${b.photoId && fotoMem[b.photoId] ? fotoMem[b.photoId] : BLANK}" data-ph="${esc(b.photoId)}" alt="">` : `<span class="ph">senza foto</span>`}
     <span><h2>${esc(b.titolo || 'Senza titolo')}</h2><span class="au">${esc(b.autori || '')}${b.anno ? ' · ' + esc(b.anno) : ''}</span>
-    <span class="tags">${b.dewey ? `<span class="tag dw${b.deweyFonte==='proposta' ? ' prop' : ''}">${esc(b.dewey)}${b.deweyFonte==='proposta' ? ' ?' : ''}</span>` : ''}${where(b) ? `<span class="tag">${esc(where(b))}</span>` : ''}${b.proprietario ? `<span class="tag own">${esc(b.proprietario)}</span>` : ''}${b._coda ? `<span class="tag">in attesa di invio</span>` : ''}</span></span>
+    <span class="tags">${b.dewey ? `<span class="tag dw${b.deweyFonte==='proposta' ? ' prop' : ''}">${esc(b.dewey)}${b.deweyFonte==='proposta' ? ' ?' : ''}</span>` : ''}${where(b) ? `<span class="tag">${esc(where(b))}</span>` : ''}${b.scolastico==='sì' ? `<span class="tag scu">Scuola</span>` : ''}${b.proprietario ? `<span class="tag own">${esc(b.proprietario)}</span>` : ''}${b._coda ? `<span class="tag">in attesa di invio</span>` : ''}</span></span>
   </button>`).join('');
   document.querySelectorAll('#list img[data-ph]').forEach(img => { if (fotoMem[img.dataset.ph]) return; fotoObs ? fotoObs.observe(img) : caricaFoto(img); });
 }
@@ -778,6 +809,7 @@ function openForm(book, preset){
   const src = book || Object.assign({ piano:last.piano, stanza:last.stanza, scaffale:last.scaffale, proprietario:last.proprietario }, preset);
   FIELDS.forEach(k => $('#'+k).value = src[k] || '');
   setFonte(src.dewey ? (src.deweyFonte || 'manuale') : '');
+  $('#scolastico').checked = src.scolastico === 'sì'; $('#scolastico').dataset.toccato = book ? '1' : ''; $('#scNota').textContent = '';
   ['dewey','piano','stanza','scaffale','proprietario'].forEach(k => $('#'+k).dataset.typed = '');
   $('#deweyDesc').dataset.scritta = ''; delete $('#dwNota').dataset.auto; clearTimeout(descTimer); descRichiesta++;
   candSbn = [];
@@ -1028,7 +1060,8 @@ $('#form').addEventListener('submit', async e => {
   const now = Date.now();
   const book = Object.assign({}, editing || {}, v, {
     id: editing ? editing.id : newId(), createdAt: editing ? (editing.createdAt || now) : now,
-    photoId: photo.id || '', deweyFonte: v.dewey ? (deweyFonte || 'manuale') : '', catalogatore: nome
+    photoId: photo.id || '', deweyFonte: v.dewey ? (deweyFonte || 'manuale') : '', catalogatore: nome,
+    scolastico: $('#scolastico').checked ? 'sì' : ''
   });
   delete book._coda;
   await salvaLibro(book, photo.blob, editing && editing.photoId || '', false);
@@ -1265,7 +1298,7 @@ function labInfo(){
 ['#lbFmt','#lbStart'].forEach(id => $(id).addEventListener('input', labInfo));
 function openLabels(list){ labList = list; labInfo(); $('#lab').classList.add('on'); }
 $('#lbClose').onclick = () => $('#lab').classList.remove('on');
-$('#printOne').onclick = () => openLabels([Object.assign({}, editing || {}, Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()])), { deweyFonte })]);
+$('#printOne').onclick = () => openLabels([Object.assign({}, editing || {}, Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()])), { deweyFonte, scolastico: $('#scolastico').checked ? 'sì' : '' })]);
 function buildPdf(list, F, start, o){
   const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
   const PT = 2.835, per = F.c * F.r; let i = start - 1;
@@ -1276,6 +1309,7 @@ function buildPdf(list, F, start, o){
     const s1 = h * 0.24, s2 = h * 0.17, s3 = Math.max(2.1, h * 0.085);
     let yy = y + p + s1 * 0.75;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(s1 * PT); doc.text(pdfTxt(b.dewey || '---'), x + p, yy);
+    if (b.scolastico === 'sì') doc.text('S', x + w - p, yy, { align: 'right' });
     yy += s2 * 1.05; doc.setFontSize(s2 * PT);
     doc.text(authorCode(b.autori) || pdfTxt((b.titolo || '').slice(0, 3).toUpperCase()), x + p, yy);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(s3 * PT);
@@ -1309,7 +1343,7 @@ $('#lbGo').onclick = async () => {
 
 /* ---------- CSV ---------- */
 $('#csv').onclick = () => {
-  const cols = ['isbn','titolo','autori','curatori','editore','anno','collana','pagine','dewey','deweyDesc','deweyFonte','piano','stanza','scaffale','posizione','proprietario','note','catalogatore'];
+  const cols = ['isbn','titolo','autori','curatori','editore','anno','collana','pagine','dewey','deweyDesc','deweyFonte','piano','stanza','scaffale','posizione','proprietario','note','catalogatore','scolastico'];
   const q = s => '"' + String(s ?? '').replace(/"/g,'""') + '"';
   const txt = '﻿' + [cols.join(';')].concat(books.map(b => cols.map(c => q(b[c])).join(';'))).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' })); a.download = 'biblioteca.csv'; a.click();
