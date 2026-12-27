@@ -108,6 +108,10 @@ input[readonly]{opacity:.8}
 .box{background:var(--card);border-radius:16px;padding:20px;max-width:440px;width:100%;max-height:100%;overflow-y:auto}
 .box h2{font-size:24px;margin-bottom:12px}
 .box p{margin:0 0 14px}
+#cropDlg .box{background:#151012;color:#fff;max-width:680px;padding:12px}
+#cropMsg{margin:2px 4px 8px;font-size:15px;color:#f1d4de;min-height:22px}
+#cropCv{display:block;margin:0 auto 10px;touch-action:none;max-width:100%;border-radius:6px;cursor:crosshair}
+#cropDlg .ghost{color:#fff;border-color:#5a4249}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:none;z-index:30;max-width:calc(100% - 32px)}
 </style>
 </head>
@@ -319,6 +323,16 @@ input[readonly]{opacity:.8}
   <div id="binList" style="display:grid;gap:10px;margin-top:12px"></div>
 </div></div>
 
+<!-- ritaglio della foto del volume -->
+<div class="ov2" id="cropDlg" role="dialog" aria-modal="true" aria-label="Ritaglio della foto"><div class="box">
+  <p id="cropMsg">Preparo l'anteprima…</p>
+  <canvas id="cropCv"></canvas>
+  <div class="row" style="justify-content:flex-end">
+    <button class="ghost" id="cropNo" type="button">Annulla</button>
+    <button class="ghost" id="cropOrig" type="button">Foto originale</button>
+    <button class="pri" id="cropOk" type="button">Usa ritaglio</button>
+  </div>
+</div></div>
 <div class="ov2" id="conf"><div class="box"><p id="confMsg"></p><div class="row" style="justify-content:flex-end"><button class="ghost" id="confNo" type="button">Annulla</button><button class="pri" id="confYes" type="button">Conferma</button></div></div></div>
 <div id="toast" role="status"></div>
 
@@ -747,9 +761,144 @@ function loadImg(file){ return new Promise((ok,ko)=>{ const u=URL.createObjectUR
 function scaled(img, max){ const r=Math.min(1, max/Math.max(img.naturalWidth,img.naturalHeight)); const c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*r); c.height=Math.round(img.naturalHeight*r); c.getContext('2d').drawImage(img,0,0,c.width,c.height); return c; }
 $('#photoIn').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { const c = scaled(await loadImg(f), 1200); const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .8)); setPhoto({ id:null, blob, url: URL.createObjectURL(blob) }); }
+  try {
+    const grande = scaled(await loadImg(f), 1600);
+    const scelta = await apriRitaglio(grande);
+    if (!scelta) return;
+    const c = scelta.width > 1200 || scelta.height > 1200 ? scaledCanvas(scelta, 1200) : scelta;
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .82));
+    setPhoto({ id:null, blob, url: URL.createObjectURL(blob) });
+  }
   catch { status('Impossibile leggere la foto.', true); }
 });
+function scaledCanvas(src, max){ const r = Math.min(1, max / Math.max(src.width, src.height)); const c = document.createElement('canvas'); c.width = Math.round(src.width * r); c.height = Math.round(src.height * r); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c; }
+
+/* ---------- ritaglio intelligente della foto (OpenCV, sul telefono) ---------- */
+const OPENCV_URL = 'https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js';
+let cvPromise = null;
+function caricaCV(){
+  if (cvPromise) return cvPromise;
+  cvPromise = new Promise((ok, ko) => {
+    const t = setTimeout(() => ko(new Error('tempo scaduto')), 90000);
+    const fine = m => { clearTimeout(t); try { if (m && m.then) delete m.then; } catch {} ok(m); };
+    const s = document.createElement('script'); s.src = OPENCV_URL; s.async = true;
+    s.onload = () => {
+      const c = window.cv;
+      if (!c) { clearTimeout(t); return ko(new Error('libreria assente')); }
+      if (c.Mat) return fine(c);
+      if (typeof c.then === 'function') return c.then(fine);
+      c.onRuntimeInitialized = () => fine(c);
+    };
+    s.onerror = () => { clearTimeout(t); ko(new Error('download non riuscito')); };
+    document.head.appendChild(s);
+  }).catch(e => { cvPromise = null; throw e; });
+  return cvPromise;
+}
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function ordina(p){
+  const s = p.slice().sort((a, b) => (a.x + a.y) - (b.x + b.y));
+  const tl = s[0], br = s[3];
+  const resto = [s[1], s[2]].sort((a, b) => (a.y - a.x) - (b.y - b.x));
+  return [tl, resto[0], br, resto[1]];   // alto-sx, alto-dx, basso-dx, basso-sx
+}
+function trovaBordi(cv, canvas){
+  // tre passaggi, dal più netto al più sensibile (per copertine chiare su fondo chiaro)
+  for (const [t1, t2] of [[40, 120], [18, 55], [8, 26]]) { const r = trovaBordiSoglia(cv, canvas, t1, t2); if (r) return r; }
+  return null;
+}
+function trovaBordiSoglia(cv, canvas, t1, t2){
+  const src = cv.imread(canvas), g = new cv.Mat(), e = new cv.Mat(), cs = new cv.MatVector(), h = new cv.Mat();
+  let best = null, bestA = 0, big = null, bigA = 0;
+  try {
+    cv.cvtColor(src, g, cv.COLOR_RGBA2GRAY);
+    cv.GaussianBlur(g, g, new cv.Size(5, 5), 0);
+    cv.Canny(g, e, t1, t2);
+    const k = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5)); cv.dilate(e, e, k); k.delete();
+    cv.findContours(e, cs, h, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+    const A = canvas.width * canvas.height;
+    for (let i = 0; i < cs.size(); i++) {
+      const c = cs.get(i), a = cv.contourArea(c);
+      if (a > bigA) { if (big) big.delete(); big = c.clone(); bigA = a; }
+      if (a > A * 0.12 && a < A * 0.98) {
+        const ap = new cv.Mat(); cv.approxPolyDP(c, ap, 0.02 * cv.arcLength(c, true), true);
+        if (ap.rows === 4 && cv.isContourConvex(ap) && a > bestA) { best = []; for (let j = 0; j < 4; j++) best.push({ x: ap.data32S[j * 2], y: ap.data32S[j * 2 + 1] }); bestA = a; }
+        ap.delete();
+      }
+      c.delete();
+    }
+    if (!best && big && bigA > A * 0.12 && bigA < A * 0.98) best = cv.RotatedRect.points(cv.minAreaRect(big)).map(q => ({ x: q.x, y: q.y }));
+    return best ? ordina(best) : null;
+  } finally { if (big) big.delete(); src.delete(); g.delete(); e.delete(); cs.delete(); h.delete(); }
+}
+function raddrizza(cv, canvas, q){
+  const w = Math.round(Math.max(dist(q[0], q[1]), dist(q[3], q[2]))), hh = Math.round(Math.max(dist(q[0], q[3]), dist(q[1], q[2])));
+  const src = cv.imread(canvas), out = new cv.Mat();
+  const a = cv.matFromArray(4, 1, cv.CV_32FC2, [q[0].x, q[0].y, q[1].x, q[1].y, q[2].x, q[2].y, q[3].x, q[3].y]);
+  const b = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, w, 0, w, hh, 0, hh]);
+  const M = cv.getPerspectiveTransform(a, b);
+  try {
+    cv.warpPerspective(src, out, M, new cv.Size(w, hh), cv.INTER_LINEAR, cv.BORDER_REPLICATE);
+    const c = document.createElement('canvas'); cv.imshow(c, out); return c;
+  } finally { src.delete(); out.delete(); a.delete(); b.delete(); M.delete(); }
+}
+function ritaglioSemplice(canvas, q){
+  const xs = q.map(p => p.x), ys = q.map(p => p.y);
+  const x = Math.max(0, Math.min(...xs)), y = Math.max(0, Math.min(...ys));
+  const w = Math.min(canvas.width, Math.max(...xs)) - x, h = Math.min(canvas.height, Math.max(...ys)) - y;
+  const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h);
+  c.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, c.width, c.height); return c;
+}
+function apriRitaglio(img){
+  return new Promise(risolvi => {
+    const dlg = $('#cropDlg'), cvs = $('#cropCv'), ctx = cvs.getContext('2d');
+    const maxW = Math.min(window.innerWidth - 56, 640), maxH = Math.round(window.innerHeight * 0.62);
+    const sc = Math.min(maxW / img.width, maxH / img.height, 1);
+    const dpr = window.devicePixelRatio || 1;
+    cvs.style.width = Math.round(img.width * sc) + 'px'; cvs.style.height = Math.round(img.height * sc) + 'px';
+    cvs.width = Math.round(img.width * sc * dpr); cvs.height = Math.round(img.height * sc * dpr);
+    const k = sc * dpr;
+    const m = 0.06;
+    let q = [{ x: img.width * m, y: img.height * m }, { x: img.width * (1 - m), y: img.height * m }, { x: img.width * (1 - m), y: img.height * (1 - m) }, { x: img.width * m, y: img.height * (1 - m) }];
+    let cv = null, attivo = -1, chiuso = false;
+    function disegna(){
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cvs.width, cvs.height);
+      ctx.drawImage(img, 0, 0, cvs.width, cvs.height);
+      ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.rect(0, 0, cvs.width, cvs.height);
+      ctx.moveTo(q[0].x * k, q[0].y * k); q.slice(1).forEach(p => ctx.lineTo(p.x * k, p.y * k)); ctx.closePath(); ctx.fill('evenodd'); ctx.restore();
+      ctx.strokeStyle = '#3cc7c4'; ctx.lineWidth = 3 * dpr; ctx.beginPath(); ctx.moveTo(q[0].x * k, q[0].y * k); q.slice(1).forEach(p => ctx.lineTo(p.x * k, p.y * k)); ctx.closePath(); ctx.stroke();
+      q.forEach((p, i) => { ctx.beginPath(); ctx.arc(p.x * k, p.y * k, (i === attivo ? 17 : 13) * dpr, 0, Math.PI * 2); ctx.fillStyle = 'rgba(60,199,196,.35)'; ctx.fill(); ctx.lineWidth = 3 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke(); });
+    }
+    const pos = ev => { const r = cvs.getBoundingClientRect(); return { x: (ev.clientX - r.left) / sc, y: (ev.clientY - r.top) / sc }; };
+    cvs.onpointerdown = ev => {
+      const p = pos(ev); let i = -1, d = 44 / sc;
+      q.forEach((c, j) => { const dd = dist(c, p); if (dd < d) { d = dd; i = j; } });
+      if (i < 0) return; attivo = i; cvs.setPointerCapture(ev.pointerId); ev.preventDefault(); disegna();
+    };
+    cvs.onpointermove = ev => {
+      if (attivo < 0) return; const p = pos(ev);
+      q[attivo] = { x: Math.max(0, Math.min(img.width, p.x)), y: Math.max(0, Math.min(img.height, p.y)) }; disegna();
+    };
+    cvs.onpointerup = cvs.onpointercancel = () => { attivo = -1; disegna(); };
+    const chiudi = val => { if (chiuso) return; chiuso = true; dlg.classList.remove('on'); cvs.onpointerdown = cvs.onpointermove = cvs.onpointerup = cvs.onpointercancel = null; risolvi(val); };
+    $('#cropNo').onclick = () => chiudi(null);
+    $('#cropOrig').onclick = () => chiudi(img);
+    $('#cropOk').onclick = () => {
+      let out = null;
+      try { out = cv ? raddrizza(cv, img, ordina(q)) : ritaglioSemplice(img, q); } catch { out = ritaglioSemplice(img, q); }
+      chiudi(out && out.width > 20 && out.height > 20 ? out : img);
+    };
+    disegna(); dlg.classList.add('on');
+    $('#cropMsg').textContent = 'Cerco i bordi del libro… (la prima volta scarico lo strumento di ritaglio, qualche secondo)';
+    caricaCV().then(c => {
+      cv = c; if (chiuso) return;
+      const piccolo = scaledCanvas(img, 800), r = img.width / piccolo.width;
+      let b = null; try { b = trovaBordi(cv, piccolo); } catch {}
+      if (b) { q = b.map(p => ({ x: p.x * r, y: p.y * r })); $('#cropMsg').textContent = 'Bordi trovati. Se un angolo è fuori posto, trascina il pallino con il dito.'; }
+      else $('#cropMsg').textContent = 'Bordi non trovati con sicurezza: trascina i quattro pallini sugli angoli del libro.';
+      disegna();
+    }).catch(() => { if (!chiuso) $('#cropMsg').textContent = 'Ritaglio automatico non disponibile (connessione?). Puoi spostare i pallini a mano: il taglio sarà dritto, senza correzione della prospettiva.'; });
+  });
+}
 $('#photoRm').onclick = () => setPhoto({ id:null, blob:null, url:null });
 const b64 = blob => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
 
