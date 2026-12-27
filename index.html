@@ -110,12 +110,14 @@ input[readonly]{opacity:.8}
 .box p{margin:0 0 14px}
 #cropDlg .box{background:#151012;color:#fff;max-width:680px;padding:12px}
 #cropMsg{margin:2px 4px 8px;font-size:15px;color:#f1d4de;min-height:22px}
-#cropCv{display:block;margin:0 auto 10px;touch-action:none;max-width:100%;border-radius:6px;cursor:crosshair}
+#cropCv{display:block;margin:0 auto 10px;touch-action:none;max-width:100%;border-radius:6px;cursor:crosshair;background:#2a2024}
 #cropDlg .ghost{color:#fff;border-color:#5a4249}
-.cropris{display:flex;align-items:center;gap:10px;margin:0 0 10px;flex-wrap:wrap}
-#cropRis{max-height:120px;max-width:90px;border-radius:4px;background:#000;box-shadow:0 0 0 1px #5a4249}
+.cropris{display:flex;align-items:center;gap:8px;margin:0 0 10px;flex-wrap:nowrap}
+#cropAz{flex-wrap:nowrap;gap:6px}
+@media (max-width:400px){.cropris span{display:none}.cropris canvas{margin-inline-end:auto}#cropDlg .row button{padding-inline:9px;font-size:14px}#cropMsg{font-size:14px}}
+#cropRis{max-height:84px;max-width:63px;border-radius:4px;background:#000;box-shadow:0 0 0 1px #5a4249}
 .cropris span{font-size:14px;color:#cdb9bf;margin-inline-end:auto}
-.cropris button{min-width:48px;font-size:20px}
+.cropris button{min-width:48px;font-size:20px;padding-inline:12px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:none;z-index:30;max-width:calc(100% - 32px)}
 .tag.riv{background:#e3efff;color:#1d4f91}
 label.riv-sw{display:flex;align-items:center;gap:.5em;font-weight:600;grid-column:1/-1}
@@ -354,9 +356,9 @@ label.scuola input{width:1.3em;height:1.3em}
 <div class="ov2" id="cropDlg" role="dialog" aria-modal="true" aria-label="Ritaglio della foto"><div class="box">
   <p id="cropMsg">Preparo l'anteprima…</p>
   <canvas id="cropCv"></canvas>
-  <div class="cropris"><canvas id="cropRis" width="90" height="120"></canvas><span>Risultato: rettangolo raddrizzato</span>
-    <button class="ghost" id="cropRotL" type="button" aria-label="Ruota a sinistra">↺</button><button class="ghost" id="cropRotR" type="button" aria-label="Ruota a destra">↻</button></div>
-  <div class="row" style="justify-content:flex-end">
+  <div class="cropris"><canvas id="cropRis" width="90" height="120"></canvas><span>Risultato</span>
+    <button class="ghost" id="cropRotL" type="button" aria-label="Ruota a sinistra">↺</button><button class="ghost" id="cropRotR" type="button" aria-label="Ruota a destra">↻</button><button class="ghost" id="cropReset" type="button" aria-label="Pallini agli angoli della foto" style="font-size:15px">Reimposta</button></div>
+  <div class="row" id="cropAz" style="justify-content:flex-end">
     <button class="ghost" id="cropNo" type="button">Annulla</button>
     <button class="ghost" id="cropOrig" type="button">Foto originale</button>
     <button class="pri" id="cropOk" type="button">Usa ritaglio</button>
@@ -1069,13 +1071,18 @@ function ritaglioSemplice(canvas, q){
 function apriRitaglio(img){
   return new Promise(risolvi => {
     const dlg = $('#cropDlg'), cvs = $('#cropCv'), ctx = cvs.getContext('2d');
-    const maxW = Math.min(window.innerWidth - 56, 640), maxH = Math.round(window.innerHeight * 0.62);
+    const M = 26;                                   // margine intorno alla foto: i pallini sui bordi restano visibili e afferrabili
+    const altezzaVis = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+    const maxW = Math.min(window.innerWidth - 56, 640) - 2 * M, maxH = Math.max(160, Math.round(altezzaVis - 330)) - 2 * M;
     const sc = Math.min(maxW / img.width, maxH / img.height, 1);
     const dpr = window.devicePixelRatio || 1;
-    cvs.style.width = Math.round(img.width * sc) + 'px'; cvs.style.height = Math.round(img.height * sc) + 'px';
-    cvs.width = Math.round(img.width * sc * dpr); cvs.height = Math.round(img.height * sc * dpr);
-    const k = sc * dpr;
+    const cssW = Math.round(img.width * sc) + 2 * M, cssH = Math.round(img.height * sc) + 2 * M;
+    cvs.style.width = cssW + 'px'; cvs.style.height = cssH + 'px';
+    cvs.width = Math.round(cssW * dpr); cvs.height = Math.round(cssH * dpr);
+    const k = sc * dpr, o = M * dpr;                 // da coordinate della foto a pixel del riquadro
     const m = 0.06;
+    const dentro = p => ({ x: Math.max(0, Math.min(img.width, p.x)), y: Math.max(0, Math.min(img.height, p.y)) });
+    const angoliBordo = () => [{ x: 0, y: 0 }, { x: img.width, y: 0 }, { x: img.width, y: img.height }, { x: 0, y: img.height }];
     let q = [{ x: img.width * m, y: img.height * m }, { x: img.width * (1 - m), y: img.height * m }, { x: img.width * (1 - m), y: img.height * (1 - m) }, { x: img.width * m, y: img.height * (1 - m) }];
     let cv = null, attivo = -1, chiuso = false, giro = 0;
     const piccola = scaledCanvas(img, 360), rp = piccola.width / img.width, ris = $('#cropRis');
@@ -1091,15 +1098,18 @@ function apriRitaglio(img){
     function verticale(){ const m = misureRettangolo(ordina(q), img.width, img.height); giro = m.w > m.h * 1.05 ? 1 : 0; }
     $('#cropRotL').onclick = () => { giro = (giro + 3) % 4; anteprima(); };
     $('#cropRotR').onclick = () => { giro = (giro + 1) % 4; anteprima(); };
+    $('#cropReset').onclick = () => { q = angoliBordo(); verticale(); disegna(); anteprima(); $('#cropMsg').textContent = 'Pallini riportati agli angoli della foto: trascinali sugli angoli del libro.'; };
+    const X = p => o + p.x * k, Y = p => o + p.y * k;
     function disegna(){
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cvs.width, cvs.height);
-      ctx.drawImage(img, 0, 0, cvs.width, cvs.height);
-      ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.rect(0, 0, cvs.width, cvs.height);
-      ctx.moveTo(q[0].x * k, q[0].y * k); q.slice(1).forEach(p => ctx.lineTo(p.x * k, p.y * k)); ctx.closePath(); ctx.fill('evenodd'); ctx.restore();
-      ctx.strokeStyle = '#3cc7c4'; ctx.lineWidth = 3 * dpr; ctx.beginPath(); ctx.moveTo(q[0].x * k, q[0].y * k); q.slice(1).forEach(p => ctx.lineTo(p.x * k, p.y * k)); ctx.closePath(); ctx.stroke();
-      q.forEach((p, i) => { ctx.beginPath(); ctx.arc(p.x * k, p.y * k, (i === attivo ? 17 : 13) * dpr, 0, Math.PI * 2); ctx.fillStyle = 'rgba(60,199,196,.35)'; ctx.fill(); ctx.lineWidth = 3 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke(); });
+      ctx.drawImage(img, o, o, img.width * k, img.height * k);
+      ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.rect(o, o, img.width * k, img.height * k);
+      ctx.moveTo(X(q[0]), Y(q[0])); q.slice(1).forEach(p => ctx.lineTo(X(p), Y(p))); ctx.closePath(); ctx.fill('evenodd'); ctx.restore();
+      ctx.strokeStyle = '#3cc7c4'; ctx.lineWidth = 3 * dpr; ctx.beginPath(); ctx.moveTo(X(q[0]), Y(q[0])); q.slice(1).forEach(p => ctx.lineTo(X(p), Y(p))); ctx.closePath(); ctx.stroke();
+      q.forEach((p, i) => { ctx.beginPath(); ctx.arc(X(p), Y(p), (i === attivo ? 17 : 13) * dpr, 0, Math.PI * 2); ctx.fillStyle = 'rgba(60,199,196,.35)'; ctx.fill(); ctx.lineWidth = 3 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke(); });
     }
-    const pos = ev => { const r = cvs.getBoundingClientRect(); return { x: (ev.clientX - r.left) / sc, y: (ev.clientY - r.top) / sc }; };
+    // misura reale del riquadro sullo schermo (può essere ridotto dal CSS): niente scarti tra dito e pallino
+    const pos = ev => { const r = cvs.getBoundingClientRect(), f = r.width / cssW; return { x: ((ev.clientX - r.left) / f - M) / sc, y: ((ev.clientY - r.top) / f - M) / sc }; };
     cvs.onpointerdown = ev => {
       const p = pos(ev); let i = -1, d = 44 / sc;
       q.forEach((c, j) => { const dd = dist(c, p); if (dd < d) { d = dd; i = j; } });
@@ -1107,7 +1117,7 @@ function apriRitaglio(img){
     };
     cvs.onpointermove = ev => {
       if (attivo < 0) return; const p = pos(ev);
-      q[attivo] = { x: Math.max(0, Math.min(img.width, p.x)), y: Math.max(0, Math.min(img.height, p.y)) }; disegna();
+      q[attivo] = dentro(p); disegna();
     };
     cvs.onpointerup = cvs.onpointercancel = () => { const era = attivo; attivo = -1; disegna(); if (era >= 0) anteprima(); };
     const chiudi = val => { if (chiuso) return; chiuso = true; dlg.classList.remove('on'); cvs.onpointerdown = cvs.onpointermove = cvs.onpointerup = cvs.onpointercancel = null; risolvi(val); };
@@ -1124,7 +1134,7 @@ function apriRitaglio(img){
       cv = c; if (chiuso) return;
       const piccolo = scaledCanvas(img, 800), r = img.width / piccolo.width;
       let b = null; try { b = trovaBordi(cv, piccolo); } catch {}
-      if (b) { q = b.map(p => ({ x: p.x * r, y: p.y * r })); verticale(); anteprima(); $('#cropMsg').textContent = 'Bordi trovati. Se un angolo è fuori posto, trascina il pallino con il dito.'; }
+      if (b) { q = b.map(p => dentro({ x: p.x * r, y: p.y * r })); verticale(); anteprima(); $('#cropMsg').textContent = 'Bordi trovati. Se un angolo è fuori posto, trascina il pallino con il dito.'; }
       else $('#cropMsg').textContent = 'Bordi non trovati con sicurezza: trascina i quattro pallini sugli angoli del libro.';
       disegna();
     }).catch(() => { if (!chiuso) $('#cropMsg').textContent = 'Riconoscimento automatico degli angoli non disponibile (connessione?). Trascina i pallini sugli angoli: il raddrizzamento funziona comunque.'; });
