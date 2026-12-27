@@ -335,7 +335,7 @@ const FORMATI = [
   { n:'52,5 × 29,7 mm · 40 per foglio (4×10)', c:4, r:10, w:52.5, h:29.7, l:0, t:0, px:52.5, py:29.7 },
   { n:'38,1 × 21,2 mm · 65 per foglio (5×13)', c:5, r:13, w:38.1, h:21.2, l:4.65, t:10.7, px:40.64, py:21.2 }
 ];
-let classiMap = {};
+let classiMap = {}, candSbn = [];
 let cfg = null, books = [], editing = null, deweyFonte = '', photo = { id:null, blob:null, url:null };
 let selMode = false, sel = new Set(), visible = [], labList = [], scanner = null, busyScan = false;
 
@@ -624,7 +624,7 @@ async function lookup(isbn){
     try {
       const s = await api('meta', { isbn, candidato: m.dewey || '' });
       ['titolo','autori','curatori','editore','anno','collana','pagine'].forEach(k => { if (!m[k] && s[k]) m[k] = s[k]; });
-      if (s.dewey) { m.dewey = s.dewey; m.deweyDesc = s.deweyDesc; m.deweyFonte = s.deweyFonte; if (s.corretta) avviso = ` Dewey corretta da ${s.corretta} per lingua o periodo.`; }
+      if (s.dewey) { m.dewey = s.dewey; m.deweyDesc = s.deweyDesc; m.deweyFonte = s.deweyFonte; if (s.corretta) avviso = ` Dewey ${s.dewey} proposta al posto di ${s.corretta}: verificala.`; if (s.deweyNota) avviso = ' ' + s.deweyNota + (s.geminiError ? ' (Gemini: ' + s.geminiError.slice(0, 80) + ')' : '') + ' Controllala.'; }
       else if (m.dewey) { m.deweyFonte = 'proposta'; avviso = ' Dewey presa da Open Library e non verificata' + (s.geminiError ? ' (Gemini non disponibile: ' + s.geminiError.slice(0, 80) + ')' : '') + ': controllala.'; }
     } catch (e) { if (m.dewey) { m.deweyFonte = 'proposta'; avviso = ' Dewey presa da Open Library e non verificata: controllala.'; } }
     if (cleanIsbn($('#isbn').value) !== isbn) return;
@@ -648,6 +648,7 @@ $('#classify').onclick = async () => {
   try {
     const cIsbn = cleanIsbn(b.isbn);
     if (cIsbn) { const m = await fetchMeta(cIsbn); if (m.dewey) b.candidato = m.dewey; }
+    if (candSbn.length) b.candidati = candSbn;
     let d;
     try { d = await proposeDewey(b); }
     catch (e) {
@@ -658,7 +659,7 @@ $('#classify').onclick = async () => {
     if (!d && b.candidato) { impostaDewey(b.candidato, '', 'proposta'); return status('Nessuna proposta da Gemini: ho messo il numero di Open Library, non verificato. Controllalo.'); }
     if (!d) return status('Nessuna classificazione affidabile: inseriscila a mano.');
     impostaDewey(d.dewey, d.deweyDesc || '', d.deweyFonte);
-    status(d.corretta ? `Dewey proposta: ${d.dewey} (corretto da ${d.corretta} per lingua o periodo). Verificala prima di salvare.` : 'Dewey proposta: verificala prima di salvare.');
+    status(d.corretta ? `Dewey proposta: ${d.dewey} (al posto di ${d.corretta}). Verificala prima di salvare.` : (d.deweyFonte === 'catalogo' ? 'Dewey confermata dal catalogo nazionale.' : 'Dewey proposta: verificala prima di salvare.'));
   } catch (e) { status('Proposta non riuscita: ' + e.message, true); }
   finally { $('#classify').disabled = false; }
 };
@@ -724,6 +725,7 @@ function openForm(book, preset){
   FIELDS.forEach(k => $('#'+k).value = src[k] || '');
   setFonte(src.dewey ? (src.deweyFonte || 'manuale') : '');
   ['dewey','piano','stanza','scaffale','proprietario'].forEach(k => $('#'+k).dataset.typed = '');
+  candSbn = [];
   applicaClasse(); chipsScheda();
   $('#fTitle').textContent = book ? 'Scheda libro' : 'Nuovo libro';
   $('#chi').textContent = book && book.catalogatore ? 'Ultima modifica: ' + book.catalogatore + (book.updatedAt ? ' · ' + new Date(book.updatedAt).toLocaleDateString('it-IT') : '') + (book._coda ? ' · in attesa di invio' : '') : (book && book._coda ? 'In attesa di invio' : '');
@@ -938,6 +940,7 @@ async function leggiFrontespizio(f, dalloScanner){
     const r = await api('frontespizio', { data: await b64(blob) });
     if (r.error) return status('Lettura non riuscita: ' + r.error, true);
     let n = 0;
+    if (r.deweyCandidati && r.deweyCandidati.length) candSbn = r.deweyCandidati;
     const isbnLetto = cleanIsbn(r.isbn);
     if (isbnLetto && !cleanIsbn($('#isbn').value)) { $('#isbn').value = isbnLetto; n++; }
     ['titolo','autori','curatori','editore','anno','collana','pagine'].forEach(k => { if (r[k] && !$('#'+k).value.trim()) { $('#'+k).value = String(r[k]).replace(/[\u0080-\u009F]/g, ''); n++; } });
