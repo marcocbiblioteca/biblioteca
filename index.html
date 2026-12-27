@@ -201,7 +201,7 @@ input[readonly]{opacity:.8}
         <label class="f">Pagine<input id="pagine" inputmode="numeric"></label>
       </div>
       <div class="row" style="margin-top:10px">
-        <label class="btn ghost" for="frontIn">Leggi da foto: frontespizio, ISBN, indice</label>
+        <label class="btn ghost" for="frontIn">Leggi da foto: frontespizio, ISBN, indice, quarta di copertina</label>
         <input class="vh" id="frontIn" type="file" accept="image/*" capture="environment">
       </div>
     </fieldset>
@@ -527,7 +527,7 @@ async function fetchMeta(isbn){
 async function proposeDewey(b){
   const j = await api('dewey', { book: b });
   if (j.error && !j.dewey) throw new Error(j.error);
-  return j.dewey ? { dewey: j.dewey, deweyDesc: j.deweyDesc || '', deweyFonte: j.deweyFonte || 'proposta', corretta: j.corretta || '' } : null;
+  return j.dewey ? { dewey: j.dewey, deweyDesc: j.deweyDesc || '', deweyFonte: j.deweyFonte || 'proposta', corretta: j.corretta || '', sicurezza: j.sicurezza || '' } : null;
 }
 function setFonte(f){
   deweyFonte = f || '';
@@ -643,6 +643,7 @@ async function lookup(isbn){
 $('#lookup').onclick = () => { const v = cleanIsbn($('#isbn').value); if (!v) return status('ISBN non valido: controlla le cifre.', true); $('#isbn').value = v; lookup(v); };
 $('#classify').onclick = async () => {
   const b = Object.fromEntries(FIELDS.map(k => [k, $('#'+k).value.trim()]));
+  if (editing) b.id = editing.id;
   if (!b.titolo) return status('Serve almeno il titolo.', true);
   $('#classify').disabled = true; status('Cerco la classificazione Dewey…');
   try {
@@ -659,6 +660,7 @@ $('#classify').onclick = async () => {
     if (!d && b.candidato) { impostaDewey(b.candidato, '', 'proposta'); return status('Nessuna proposta da Gemini: ho messo il numero di Open Library, non verificato. Controllalo.'); }
     if (!d) return status('Nessuna classificazione affidabile: inseriscila a mano.');
     impostaDewey(d.dewey, d.deweyDesc || '', d.deweyFonte);
+    if (d.sicurezza === 'bassa') return status(`Proposta incerta (${d.dewey}): Gemini ha dedotto l'argomento solo dal titolo. Fotografa la quarta di copertina con «Leggi da foto» per una proposta migliore, oppure correggila tu.`, true);
     status(d.corretta ? `Dewey proposta: ${d.dewey} (al posto di ${d.corretta}). Verificala prima di salvare.` : (d.deweyFonte === 'catalogo' ? 'Dewey confermata dal catalogo nazionale.' : 'Dewey proposta: verificala prima di salvare.'));
   } catch (e) { status('Proposta non riuscita: ' + e.message, true); }
   finally { $('#classify').disabled = false; }
@@ -945,6 +947,18 @@ async function leggiFrontespizio(f, dalloScanner){
     if (isbnLetto && !cleanIsbn($('#isbn').value)) { $('#isbn').value = isbnLetto; n++; }
     ['titolo','autori','curatori','editore','anno','collana','pagine'].forEach(k => { if (r[k] && !$('#'+k).value.trim()) { $('#'+k).value = String(r[k]).replace(/[\u0080-\u009F]/g, ''); n++; } });
     if (r.dewey && !$('#dewey').value.trim()) impostaDewey(r.dewey, r.deweyDesc || '', 'catalogo');
+    if (r.sintesi) {
+      const nota = $('#note').value.trim();
+      if (!nota.includes(r.sintesi)) $('#note').value = (nota ? nota + '\n' : '') + 'Sintesi: ' + r.sintesi;
+      if (!$('#titolo').value.trim()) return status('Quarta di copertina letta: sintesi aggiunta alle note. Ora fotografa il frontespizio o scrivi il titolo, poi «Proponi Dewey».');
+      if (deweyFonte !== 'manuale' && deweyFonte !== 'catalogo') {
+        $('#dewey').value = '';
+        status('Quarta di copertina letta: sintesi aggiunta alle note. Ricalcolo la Dewey con la descrizione del libro…');
+        $('#classify').click();
+        return;
+      }
+      return status('Quarta di copertina letta: sintesi aggiunta alle note. La Dewey già scelta non è stata cambiata.');
+    }
     if (r.contenuti && r.contenuti.length) {
       const nota = $('#note').value.trim(), nuovi = r.contenuti.filter(x => !nota.includes(x));
       if (nuovi.length) {
