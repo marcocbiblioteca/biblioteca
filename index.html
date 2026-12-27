@@ -564,10 +564,39 @@ function applicaClasse(){
     nota.textContent = 'Classe già usata in casa: la descrizione è quella dell\'elenco Classi.';
   } else {
     $('#deweyDesc').readOnly = false;
-    nota.textContent = d ? 'Classe nuova: la descrizione che scrivi diventerà quella ufficiale per questo numero.' : '';
+    if (!d) nota.textContent = '';
+    else if (!nota.dataset.auto) nota.textContent = 'Classe nuova: la descrizione che scrivi diventerà quella ufficiale per questo numero.';
   }
   chipsDewey();
 }
+/* Dewey scritta a mano: l'app compila da sola la descrizione (elenco Classi → Gemini → divisione di riserva) */
+const descCache = {};
+let descTimer = null, descRichiesta = 0;
+function descriviAMano(){
+  clearTimeout(descTimer);
+  const nota = $('#dwNota'); delete nota.dataset.auto;
+  const d = $('#dewey').value.trim().replace(',', '.');
+  if (!/^\d{3}(\.\d{1,12})?$/.test(d) || classiMap[d]) return;
+  if (descCache[d]) { $('#deweyDesc').value = descCache[d]; nota.dataset.auto = '1'; nota.textContent = 'Descrizione compilata dall\'app: controllala, puoi correggerla.'; return; }
+  descTimer = setTimeout(async () => {
+    const n = ++descRichiesta;
+    const riserva = descrizioneRiserva(d);
+    if (riserva && !$('#deweyDesc').value.trim()) $('#deweyDesc').value = riserva;
+    nota.dataset.auto = '1'; nota.textContent = 'Cerco la descrizione di ' + d + '…';
+    let j = null;
+    try { j = await api('descrivi', { dewey: d }); } catch (e) { j = null; }
+    if (n !== descRichiesta || $('#dewey').value.trim().replace(',', '.') !== d || $('#deweyDesc').dataset.scritta === '1') return;
+    if (j && j.desc && j.fonte !== 'riserva') {
+      descCache[d] = j.desc; $('#deweyDesc').value = j.desc;
+      nota.textContent = j.fonte === 'classi' ? 'Descrizione dall\'elenco Classi.' : 'Descrizione compilata dall\'app: controllala, puoi correggerla.';
+      if (j.fonte === 'classi') { classiMap[d] = j.desc; applicaClasse(); }
+    } else {
+      $('#deweyDesc').value = riserva;
+      nota.textContent = riserva ? 'Descrizione generica (solo la divisione): Gemini non ha risposto. Completala tu se vuoi.' : 'Scrivi tu la descrizione: non sono riuscito a ricavarla.';
+    }
+  }, 900);
+}
+$('#deweyDesc').addEventListener('input', () => { $('#deweyDesc').dataset.scritta = '1'; clearTimeout(descTimer); descRichiesta++; delete $('#dwNota').dataset.auto; });
 function impostaDewey(num, desc, fonte){
   $('#dewey').value = num; $('#deweyDesc').value = desc || classiMap[num] || descrizioneRiserva(num); setFonte(fonte); applicaClasse();
 }
@@ -593,7 +622,10 @@ function descrizioneRiserva(d) {
   return DIVISIONI_DEWEY[d.slice(0, 2)] || '';
 }
 
-$('#dewey').addEventListener('input', () => { $('#dewey').dataset.typed = '1'; setFonte($('#dewey').value.trim() ? 'manuale' : ''); applicaClasse(); });
+$('#dewey').addEventListener('input', () => {
+  $('#dewey').dataset.typed = '1'; setFonte($('#dewey').value.trim() ? 'manuale' : '');
+  $('#deweyDesc').dataset.scritta = ''; $('#deweyDesc').value = ''; applicaClasse(); descriviAMano();
+});
 function chipsDewey(){
   const box = $('#chDewey'); if (!box) return;
   const q = $('#dewey').dataset.typed === '1' ? norm($('#dewey').value.trim()) : '';
@@ -747,6 +779,7 @@ function openForm(book, preset){
   FIELDS.forEach(k => $('#'+k).value = src[k] || '');
   setFonte(src.dewey ? (src.deweyFonte || 'manuale') : '');
   ['dewey','piano','stanza','scaffale','proprietario'].forEach(k => $('#'+k).dataset.typed = '');
+  $('#deweyDesc').dataset.scritta = ''; delete $('#dwNota').dataset.auto; clearTimeout(descTimer); descRichiesta++;
   candSbn = [];
   applicaClasse(); chipsScheda();
   $('#fTitle').textContent = book ? 'Scheda libro' : 'Nuovo libro';
