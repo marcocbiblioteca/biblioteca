@@ -112,6 +112,10 @@ input[readonly]{opacity:.8}
 #cropMsg{margin:2px 4px 8px;font-size:15px;color:#f1d4de;min-height:22px}
 #cropCv{display:block;margin:0 auto 10px;touch-action:none;max-width:100%;border-radius:6px;cursor:crosshair}
 #cropDlg .ghost{color:#fff;border-color:#5a4249}
+.cropris{display:flex;align-items:center;gap:10px;margin:0 0 10px;flex-wrap:wrap}
+#cropRis{max-height:120px;max-width:90px;border-radius:4px;background:#000;box-shadow:0 0 0 1px #5a4249}
+.cropris span{font-size:14px;color:#cdb9bf;margin-inline-end:auto}
+.cropris button{min-width:48px;font-size:20px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:none;z-index:30;max-width:calc(100% - 32px)}
 </style>
 </head>
@@ -327,6 +331,8 @@ input[readonly]{opacity:.8}
 <div class="ov2" id="cropDlg" role="dialog" aria-modal="true" aria-label="Ritaglio della foto"><div class="box">
   <p id="cropMsg">Preparo l'anteprima…</p>
   <canvas id="cropCv"></canvas>
+  <div class="cropris"><canvas id="cropRis" width="90" height="120"></canvas><span>Risultato: rettangolo raddrizzato</span>
+    <button class="ghost" id="cropRotL" type="button" aria-label="Ruota a sinistra">↺</button><button class="ghost" id="cropRotR" type="button" aria-label="Ruota a destra">↻</button></div>
   <div class="row" style="justify-content:flex-end">
     <button class="ghost" id="cropNo" type="button">Annulla</button>
     <button class="ghost" id="cropOrig" type="button">Foto originale</button>
@@ -841,6 +847,71 @@ function raddrizza(cv, canvas, q){
     const c = document.createElement('canvas'); cv.imshow(c, out); return c;
   } finally { src.delete(); out.delete(); a.delete(); b.delete(); M.delete(); }
 }
+/* raddrizzamento in JavaScript puro: trasforma il quadrilatero q in un rettangolo (omografia) */
+function risolvi8(A, b){
+  const n = 8, M = A.map((r, i) => r.concat([b[i]]));
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]];
+    const d = M[c][c] || 1e-12;
+    for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / d; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+  }
+  return M.map((r, i) => r[n] / (M[i][i] || 1e-12));
+}
+function omografia(da, a){   // matrice che porta i punti "da" nei punti "a"
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) {
+    const { x, y } = da[i], X = a[i].x, Y = a[i].y;
+    A.push([x, y, 1, 0, 0, 0, -x * X, -y * X]); b.push(X);
+    A.push([0, 0, 0, x, y, 1, -x * Y, -y * Y]); b.push(Y);
+  }
+  return risolvi8(A, b);
+}
+/* proporzioni vere del rettangolo fotografato in prospettiva (metodo di Zhang e He, come negli scanner per documenti) */
+function misureRettangolo(q, W, H){
+  const lw = Math.max(dist(q[0], q[1]), dist(q[3], q[2])), lh = Math.max(dist(q[0], q[3]), dist(q[1], q[2]));
+  const semplice = { w: lw, h: lh };
+  if (!W || !H) return semplice;
+  try {
+    const u0 = W / 2, v0 = H / 2;
+    const m1 = [q[0].x, q[0].y, 1], m2 = [q[1].x, q[1].y, 1], m3 = [q[3].x, q[3].y, 1], m4 = [q[2].x, q[2].y, 1];
+    const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const dt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const k2 = dt(cr(m1, m4), m3) / dt(cr(m2, m4), m3), k3 = dt(cr(m1, m4), m2) / dt(cr(m3, m4), m2);
+    const n2 = [k2 * m2[0] - m1[0], k2 * m2[1] - m1[1], k2 * m2[2] - m1[2]];
+    const n3 = [k3 * m3[0] - m1[0], k3 * m3[1] - m1[1], k3 * m3[2] - m1[2]];
+    if (Math.abs(n2[2] * n3[2]) < 1e-9) return semplice;            // nessuna prospettiva: bastano i lati
+    const f2 = -((n2[0] * n3[0] - (n2[0] * n3[2] + n2[2] * n3[0]) * u0 + n2[2] * n3[2] * u0 * u0) +
+                 (n2[1] * n3[1] - (n2[1] * n3[2] + n2[2] * n3[1]) * v0 + n2[2] * n3[2] * v0 * v0)) / (n2[2] * n3[2]);
+    if (!(f2 > 0)) return semplice;
+    const nn = n => ((n[0] - u0 * n[2]) ** 2 + (n[1] - v0 * n[2]) ** 2) / f2 + n[2] * n[2];
+    const ratio = Math.sqrt(nn(n2) / nn(n3));                        // larghezza / altezza
+    if (!isFinite(ratio) || ratio < 0.2 || ratio > 5) return semplice;
+    const rs = lw / lh;
+    if (ratio / rs > 1.25 || rs / ratio > 1.25) return semplice;      // stima poco plausibile: meglio i lati
+    const altezza = Math.max(lh, lw / ratio);
+    return { w: altezza * ratio, h: altezza };
+  } catch { return semplice; }
+}
+function raddrizzaJS(sorg, q, maxLato){
+  let { w, h } = misureRettangolo(q, sorg.width, sorg.height);
+  const r = Math.min(1, (maxLato || 1600) / Math.max(w, h)); w = Math.max(2, Math.round(w * r)); h = Math.max(2, Math.round(h * r));
+  const H = omografia([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }], q);
+  const sw = sorg.width, sh = sorg.height, S = sorg.getContext('2d').getImageData(0, 0, sw, sh).data;
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  const oc = out.getContext('2d'), O = oc.createImageData(w, h), D = O.data;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const den = H[6] * x + H[7] * y + 1;
+    let sx = (H[0] * x + H[1] * y + H[2]) / den, sy = (H[3] * x + H[4] * y + H[5]) / den;
+    sx = Math.min(sw - 1.001, Math.max(0, sx)); sy = Math.min(sh - 1.001, Math.max(0, sy));
+    const x0 = sx | 0, y0 = sy | 0, fx = sx - x0, fy = sy - y0, i0 = (y0 * sw + x0) * 4, i1 = i0 + sw * 4, o = (y * w + x) * 4;
+    for (let k = 0; k < 3; k++) D[o + k] = (S[i0 + k] * (1 - fx) + S[i0 + 4 + k] * fx) * (1 - fy) + (S[i1 + k] * (1 - fx) + S[i1 + 4 + k] * fx) * fy;
+    D[o + 3] = 255;
+  }
+  oc.putImageData(O, 0, 0); return out;
+}
+/* rotazione di 90° del risultato: si ottiene ruotando l'ordine degli angoli */
+const ruota = (q, n) => { let r = q.slice(); for (let i = 0; i < ((n % 4) + 4) % 4; i++) r = [r[3], r[0], r[1], r[2]]; return r; };
 function ritaglioSemplice(canvas, q){
   const xs = q.map(p => p.x), ys = q.map(p => p.y);
   const x = Math.max(0, Math.min(...xs)), y = Math.max(0, Math.min(...ys));
@@ -859,7 +930,20 @@ function apriRitaglio(img){
     const k = sc * dpr;
     const m = 0.06;
     let q = [{ x: img.width * m, y: img.height * m }, { x: img.width * (1 - m), y: img.height * m }, { x: img.width * (1 - m), y: img.height * (1 - m) }, { x: img.width * m, y: img.height * (1 - m) }];
-    let cv = null, attivo = -1, chiuso = false;
+    let cv = null, attivo = -1, chiuso = false, giro = 0;
+    const piccola = scaledCanvas(img, 360), rp = piccola.width / img.width, ris = $('#cropRis');
+    function anteprima(){
+      try {
+        const qq = ruota(ordina(q), giro).map(p => ({ x: p.x * rp, y: p.y * rp }));
+        const c = raddrizzaJS(piccola, qq, 240);
+        const s = Math.min(90 / c.width, 120 / c.height);
+        ris.width = Math.round(c.width * s); ris.height = Math.round(c.height * s);
+        ris.getContext('2d').drawImage(c, 0, 0, ris.width, ris.height);
+      } catch {}
+    }
+    function verticale(){ const m = misureRettangolo(ordina(q), img.width, img.height); giro = m.w > m.h * 1.05 ? 1 : 0; }
+    $('#cropRotL').onclick = () => { giro = (giro + 3) % 4; anteprima(); };
+    $('#cropRotR').onclick = () => { giro = (giro + 1) % 4; anteprima(); };
     function disegna(){
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cvs.width, cvs.height);
       ctx.drawImage(img, 0, 0, cvs.width, cvs.height);
@@ -878,25 +962,25 @@ function apriRitaglio(img){
       if (attivo < 0) return; const p = pos(ev);
       q[attivo] = { x: Math.max(0, Math.min(img.width, p.x)), y: Math.max(0, Math.min(img.height, p.y)) }; disegna();
     };
-    cvs.onpointerup = cvs.onpointercancel = () => { attivo = -1; disegna(); };
+    cvs.onpointerup = cvs.onpointercancel = () => { const era = attivo; attivo = -1; disegna(); if (era >= 0) anteprima(); };
     const chiudi = val => { if (chiuso) return; chiuso = true; dlg.classList.remove('on'); cvs.onpointerdown = cvs.onpointermove = cvs.onpointerup = cvs.onpointercancel = null; risolvi(val); };
     $('#cropNo').onclick = () => chiudi(null);
     $('#cropOrig').onclick = () => chiudi(img);
     $('#cropOk').onclick = () => {
       let out = null;
-      try { out = cv ? raddrizza(cv, img, ordina(q)) : ritaglioSemplice(img, q); } catch { out = ritaglioSemplice(img, q); }
+      try { out = raddrizzaJS(img, ruota(ordina(q), giro), 1600); } catch { try { out = ritaglioSemplice(img, q); } catch {} }
       chiudi(out && out.width > 20 && out.height > 20 ? out : img);
     };
-    disegna(); dlg.classList.add('on');
+    disegna(); anteprima(); dlg.classList.add('on');
     $('#cropMsg').textContent = 'Cerco i bordi del libro… (la prima volta scarico lo strumento di ritaglio, qualche secondo)';
     caricaCV().then(c => {
       cv = c; if (chiuso) return;
       const piccolo = scaledCanvas(img, 800), r = img.width / piccolo.width;
       let b = null; try { b = trovaBordi(cv, piccolo); } catch {}
-      if (b) { q = b.map(p => ({ x: p.x * r, y: p.y * r })); $('#cropMsg').textContent = 'Bordi trovati. Se un angolo è fuori posto, trascina il pallino con il dito.'; }
+      if (b) { q = b.map(p => ({ x: p.x * r, y: p.y * r })); verticale(); anteprima(); $('#cropMsg').textContent = 'Bordi trovati. Se un angolo è fuori posto, trascina il pallino con il dito.'; }
       else $('#cropMsg').textContent = 'Bordi non trovati con sicurezza: trascina i quattro pallini sugli angoli del libro.';
       disegna();
-    }).catch(() => { if (!chiuso) $('#cropMsg').textContent = 'Ritaglio automatico non disponibile (connessione?). Puoi spostare i pallini a mano: il taglio sarà dritto, senza correzione della prospettiva.'; });
+    }).catch(() => { if (!chiuso) $('#cropMsg').textContent = 'Riconoscimento automatico degli angoli non disponibile (connessione?). Trascina i pallini sugli angoli: il raddrizzamento funziona comunque.'; });
   });
 }
 $('#photoRm').onclick = () => setPhoto({ id:null, blob:null, url:null });
